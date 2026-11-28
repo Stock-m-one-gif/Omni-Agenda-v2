@@ -1,4 +1,4 @@
-﻿name: Build OmniAgenda iOS IPA
+name: Build OmniAgenda iOS IPA
 
 on:
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Initialize iOS project
-        pnpm exec tauri ios build --no-sign --archive-only --ci
+        run: pnpm exec tauri ios init --ci
 
       - name: Diagnose generated iOS build script
         shell: bash
@@ -84,7 +84,7 @@ jobs:
           PY
 
       - name: Build unsigned iOS archive
-        run: pnpm tauri ios build --no-sign --archive-only --ci
+        run: pnpm exec tauri ios build --no-sign --archive-only --ci
       - name: Package unsigned IPA
         shell: bash
         run: |
