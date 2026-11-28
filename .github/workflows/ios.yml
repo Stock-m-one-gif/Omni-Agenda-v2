@@ -44,7 +44,7 @@ jobs:
         run: pnpm build
 
       - name: Verify web assets
-        run: test -d dist && test -f dist/index.html
+        run: test -d .output/public && test -d .output/server
 
       - name: Initialize iOS project
         run: pnpm exec tauri ios init --ci
