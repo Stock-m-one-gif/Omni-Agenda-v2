@@ -1,0 +1,95 @@
+name: Build OmniAgenda iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Bla "version:" ila package.json fih "packageManager"
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Remove old generated iOS project
+        run: rm -rf src-tauri/gen/apple
+
+      - name: Initialize iOS project
+        run: pnpm exec tauri ios init --ci
+
+      - name: Fix Tauri Xcode script path
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import glob
+
+          files = glob.glob("src-tauri/gen/apple/*.xcodeproj/project.pbxproj")
+          if not files:
+              raise SystemExit("ERROR: project.pbxproj not found")
+          p = Path(files[0])
+
+          content = p.read_text(encoding="utf-8")
+          target = "pnpm tauri ios xcode-script"
+          replacement = (
+              r'cd \"$GITHUB_WORKSPACE\" && '
+              r'export PATH=\"$PNPM_HOME:$HOME/Library/pnpm:/opt/homebrew/bin:/usr/local/bin:$GITHUB_WORKSPACE/node_modules/.bin:$PATH\" && '
+              r'pnpm exec tauri ios xcode-script'
+          )
+
+          if replacement not in content:
+              if target not in content:
+                  raise SystemExit("ERROR: Tauri Xcode script not found")
+              content = content.replace(target, replacement)
+              p.write_text(content, encoding="utf-8")
+          EOF
+
+      - name: Build unsigned iOS archive
+        run: pnpm exec tauri ios build --no-sign --archive-only --ci
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          ARCHIVE=$(find src-tauri/gen/apple -type d -name "*.xcarchive" -print -quit)
+          [ -n "$ARCHIVE" ] || { echo "ERROR: No Xcode archive found"; exit 1; }
+
+          APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -type d -name "*.app" -print -quit)
+          [ -n "$APP" ] || { echo "ERROR: No iOS application found in archive"; exit 1; }
+
+          mkdir -p package/Payload
+          ditto "$APP" "package/Payload/$(basename "$APP")"
+          cd package
+          zip -qry ../OmniAgenda-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniAgenda-unsigned-IPA
+          path: OmniAgenda-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
