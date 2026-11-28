@@ -40,6 +40,12 @@ jobs:
       - name: Remove old generated iOS project
         run: rm -rf src-tauri/gen/apple
 
+      - name: Build web assets
+        run: pnpm build
+
+      - name: Verify web assets
+        run: test -d dist && test -f dist/index.html
+
       - name: Initialize iOS project
         run: pnpm exec tauri ios init --ci
 
