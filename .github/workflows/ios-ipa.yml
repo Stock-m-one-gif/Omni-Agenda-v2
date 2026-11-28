@@ -41,6 +41,27 @@ jobs:
       - name: Initialize iOS project
         run: pnpm exec tauri ios init --ci
 
+      - name: Diagnose generated iOS build script
+        shell: bash
+        run: |
+          echo "=== Tauri version ==="
+          pnpm exec tauri --version
+
+          echo "=== Installed CLI ==="
+          pnpm list @tauri-apps/cli
+
+          echo "=== Generated Xcode scripts ==="
+          grep -RniE 'tauri ios xcode-script|pnpm|Build Rust Code' \
+            src-tauri/gen/apple \
+            --include='project.pbxproj' \
+            --include='*.sh' \
+            --include='*.xcconfig' || true
+
+          echo "=== Generated files ==="
+          find src-tauri/gen/apple -type f \
+            \( -name 'project.pbxproj' -o -name '*.sh' \) \
+            -print
+
       - name: Build unsigned iOS archive
         run: pnpm exec tauri ios build --no-sign --archive-only --ci
 
