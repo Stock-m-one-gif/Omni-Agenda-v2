@@ -1,0 +1,74 @@
+﻿name: Build OmniAgenda iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Install CocoaPods
+        run: brew install cocoapods
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Initialize iOS project
+        run: pnpm exec tauri ios init --ci
+
+      - name: Build unsigned iOS archive
+        run: pnpm exec tauri ios build --no-sign --archive-only --ci
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -e
+          ARCHIVE=$(find src-tauri/gen/apple -type d -name "*.xcarchive" -print -quit)
+          if [ -z "$ARCHIVE" ]; then
+            echo "No Xcode archive found"
+            exit 1
+          fi
+
+          APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -type d -name "*.app" -print -quit)
+          if [ -z "$APP" ]; then
+            echo "No iOS application found in archive"
+            exit 1
+          fi
+
+          mkdir -p package/Payload
+          ditto "$APP" "package/Payload/$(basename "$APP")"
+          cd package
+          zip -qry ../OmniAgenda-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniAgenda-unsigned-IPA
+          path: OmniAgenda-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
