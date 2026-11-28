@@ -4,14 +4,17 @@
   "version": "0.1.0",
   "identifier": "app.omniagenda.desktop",
   "build": {
-    "frontendDist": "https://nsmafr.lovable.app"
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
         "label": "main",
         "title": "Omni Agenda",
-        "url": "https://nsmafr.lovable.app/app",
+        "url": "http://localhost:3000/app",
         "width": 1280,
         "height": 840,
         "minWidth": 960,
