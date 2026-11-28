@@ -1,0 +1,8 @@
+# Omni Agenda
+
+> Omni Agenda is a multi-calendar management app: create unlimited agendas (Home, Work, Personal), track events, reminders, revenues and expenses, and see everything merged in one global agenda.
+
+## Pages
+
+- [Omni Agenda](/): Multi-calendar dashboard with month, week, day and list views, stats and reminders.
+- [Sign in](/auth): Create an account or sign in to manage your agendas.

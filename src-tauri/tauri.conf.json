@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Omni Agenda",
+  "version": "0.1.0",
+  "identifier": "app.omniagenda.desktop",
+  "build": {
+    "frontendDist": "https://nsmafr.lovable.app"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Omni Agenda",
+        "url": "https://nsmafr.lovable.app/app",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "French"
+        ]
+      }
+    }
+  }
+}

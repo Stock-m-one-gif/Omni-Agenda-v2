@@ -1,0 +1,109 @@
+OMNI AGENDA — VERSION BUREAU (.exe Windows)
+===========================================
+
+Ce dossier est SEPARE de ton projet. Il ne le modifie pas.
+Il fabrique un .exe qui ouvre ton site dans une fenetre Windows, avec
+les notifications de Windows et une icone a cote de l'horloge.
+
+
+------------------------------------------------------------------
+CE QU'IL TE FAUT (une seule fois)
+------------------------------------------------------------------
+
+1) Node.js 20.19+ ou 22.12+        https://nodejs.org
+2) Rust                            https://rustup.rs
+   -> telecharge rustup-init.exe, lance-le, tape 1, Entree
+3) Visual Studio Build Tools       (Rust te donne le lien)
+   -> coche "Desktop development with C++"
+
+Verifie dans un terminal :
+    node -v
+    cargo --version
+
+
+------------------------------------------------------------------
+FABRIQUER LE .exe
+------------------------------------------------------------------
+
+Ouvre un terminal DANS CE DOSSIER, puis :
+
+    npm install
+    npm run build
+
+La premiere fois ca prend 5 a 15 minutes (Rust compile tout).
+Les fois suivantes : moins d'une minute.
+
+Ton installateur sort ici :
+
+    src-tauri\target\release\bundle\nsis\Omni Agenda_0.1.0_x64-setup.exe
+
+C'est CE fichier que tu installes, ou que tu envoies aux gens.
+
+
+------------------------------------------------------------------
+POUR TESTER SANS FABRIQUER L'INSTALLATEUR
+------------------------------------------------------------------
+
+    npm run dev
+
+Ouvre l'application directement. Plus rapide pour essayer.
+
+
+------------------------------------------------------------------
+COMMENT CA MARCHE (important a comprendre)
+------------------------------------------------------------------
+
+L'application charge  https://nsmafr.lovable.app/app
+
+Elle n'embarque PAS ton code : elle affiche ton site en ligne. Donc :
+
+  + tu mets ton site a jour -> l'application est a jour toute seule,
+    sans que personne reinstalle quoi que ce soit
+  - il faut une connexion internet ; hors ligne, elle n'affiche rien
+
+Si tu changes de domaine (planzze.com par exemple), modifie les DEUX
+lignes dans src-tauri\tauri.conf.json :
+    "frontendDist": "https://..."
+    "url": "https://.../app"
+
+
+------------------------------------------------------------------
+LES NOTIFICATIONS : CE QUI MARCHE, CE QUI NE MARCHE PAS
+------------------------------------------------------------------
+
+CE QUI MARCHE
+  La croix (X) ne ferme pas l'application : elle la range a cote de
+  l'horloge. Tant qu'elle est la, tes rappels s'affichent en vraies
+  notifications Windows.
+  Double-clic sur l'icone = rouvrir la fenetre.
+  Pour quitter vraiment : clic droit sur l'icone -> Quitter.
+
+CE QUI NE MARCHE PAS ENCORE — a savoir avant de distribuer
+  Les rappels sont programmes par le JavaScript DANS la fenetre.
+  Consequence : si l'application est completement fermee (Quitter, ou
+  PC eteint), AUCUN rappel ne part. Rien ne rattrape le retard au
+  redemarrage.
+
+  En base il existe deja une fonction queue_due_reminders(), mais
+  RIEN NE L'APPELLE : il n'y a aucun cron. Tant que ce n'est pas
+  branche cote serveur, les notifications dependent entierement du
+  fait que l'application tourne.
+
+  Pour que les rappels partent meme application fermee, il faut :
+    - un cron (pg_cron ou Supabase Scheduled Function) qui appelle
+      queue_due_reminders()
+    - et un envoi push ou e-mail
+  C'est un autre chantier, non inclus ici.
+
+
+------------------------------------------------------------------
+CE QUI A ETE VERIFIE
+------------------------------------------------------------------
+  cargo check          0 erreur, 0 avertissement
+  tauri.conf.json      JSON valide
+  capabilities         JSON valide (permissions notification incluses)
+  icones               32, 128, 256, 512 + .ico 7 tailles, depuis ton logo
+
+Non verifie ici : la compilation Windows elle-meme (cette machine est
+sous Linux). Le code Rust compile ; l'edition de liens Windows se fera
+sur ta machine.

@@ -1,0 +1,30 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Temporary admin scripts
+reset-admin.mjs
+
+# Build and local files
+.output/
+.tanstack/
+.wrangler/
+.vs/
+node_modules/
+dist/
+
+# Local editor and platform settings
+.cursor/
+.lovable/
+.vs/
+
+# Local database reproduction file
+REPRODUCTION-fuite-sieges.sql
+
+
+supabase/.temp/
