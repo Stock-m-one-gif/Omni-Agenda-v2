@@ -39,7 +39,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Initialize iOS project
-        run: pnpm exec tauri ios init --ci
+        pnpm exec tauri ios build --no-sign --archive-only --ci
 
       - name: Diagnose generated iOS build script
         shell: bash
@@ -61,6 +61,27 @@ jobs:
           find src-tauri/gen/apple -type f \
             \( -name 'project.pbxproj' -o -name '*.sh' \) \
             -print
+
+      - name: Fix Tauri Xcode script path
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("src-tauri/gen/apple/omniagenda.xcodeproj/project.pbxproj")
+          content = p.read_text()
+
+          old = "pnpm tauri ios xcode-script"
+          new = r'cd \"$GITHUB_WORKSPACE\" && pnpm exec tauri ios xcode-script'
+
+          if old not in content:
+              raise SystemExit("ERROR: Tauri Xcode script not found")
+
+          content = content.replace(old, new)
+          p.write_text(content)
+
+          print("SUCCESS: Xcode script updated")
+          PY
 
       - name: Build unsigned iOS archive
         run: pnpm tauri ios build --no-sign --archive-only --ci
