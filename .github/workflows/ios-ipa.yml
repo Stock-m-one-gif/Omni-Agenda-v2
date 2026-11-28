@@ -45,7 +45,7 @@ jobs:
         shell: bash
         run: |
           echo "=== Tauri version ==="
-          pnpm exec tauri --version
+          pnpm exec tauri ios build --no-sign --archive-only --ci
 
           echo "=== Installed CLI ==="
           pnpm list @tauri-apps/cli
