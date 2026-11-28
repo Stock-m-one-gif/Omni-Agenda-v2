@@ -1,39 +1,33 @@
-﻿name: Build OmniAgenda iOS IPA
+New-Item -ItemType Directory -Force -Path .github\workflows | Out-Null
+
+@'
+name: Build OmniAgenda iOS IPA
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-
-permissions:
-  contents: read
+    branches: [ main ]
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
-
-      - name: Install CocoaPods
-        run: brew install cocoapods
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -41,76 +35,54 @@ jobs:
       - name: Initialize iOS project
         run: pnpm exec tauri ios init --ci
 
-      - name: Diagnose generated iOS build script
-        shell: bash
-        run: |
-          echo "=== Tauri version ==="
-          pnpm exec tauri --version
-
-          echo "=== Installed CLI ==="
-          pnpm list @tauri-apps/cli
-
-          echo "=== Generated Xcode scripts ==="
-          grep -RniE 'tauri ios xcode-script|pnpm|Build Rust Code' \
-            src-tauri/gen/apple \
-            --include='project.pbxproj' \
-            --include='*.sh' \
-            --include='*.xcconfig' || true
-
-          echo "=== Generated files ==="
-          find src-tauri/gen/apple -type f \
-            \( -name 'project.pbxproj' -o -name '*.sh' \) \
-            -print
-
       - name: Fix Tauri Xcode script path
-        shell: bash
         run: |
-          python3 - <<'PY'
+          python3 - <<'EOF'
           from pathlib import Path
 
           p = Path("src-tauri/gen/apple/omniagenda.xcodeproj/project.pbxproj")
-          content = p.read_text()
+          if not p.exists():
+              raise SystemExit("ERROR: project.pbxproj not found")
 
-          old = "pnpm tauri ios xcode-script"
-new = r'cd \"$GITHUB_WORKSPACE\" && export PATH=\"$PNPM_HOME:$HOME/Library/pnpm:/opt/homebrew/bin:/usr/local/bin:$GITHUB_WORKSPACE/node_modules/.bin:$PATH\" && \"$GITHUB_WORKSPACE/node_modules/.bin/tauri\" ios xcode-script'
+          content = p.read_text(encoding="utf-8")
+          target = "pnpm tauri ios xcode-script"
+          replacement = (
+              r'cd \"$GITHUB_WORKSPACE\" && '
+              r'export PATH=\"$PNPM_HOME:$HOME/Library/pnpm:/opt/homebrew/bin:/usr/local/bin:$GITHUB_WORKSPACE/node_modules/.bin:$PATH\" && '
+              r'pnpm exec tauri ios xcode-script'
+          )
 
-          if old not in content:
-              raise SystemExit("ERROR: Tauri Xcode script not found")
-
-          content = content.replace(old, new)
-          p.write_text(content)
-
-          print("SUCCESS: Xcode script updated")
-          PY
+          if replacement not in content:
+              if target not in content:
+                  raise SystemExit("ERROR: Tauri Xcode script not found")
+              content = content.replace(target, replacement)
+              p.write_text(content, encoding="utf-8")
+          EOF
 
       - name: Build unsigned iOS archive
         run: pnpm exec tauri ios build --no-sign --archive-only --ci
+
       - name: Package unsigned IPA
-        shell: bash
         run: |
           set -e
           ARCHIVE=$(find src-tauri/gen/apple -type d -name "*.xcarchive" -print -quit)
           if [ -z "$ARCHIVE" ]; then
-            echo "No Xcode archive found"
+            echo "No .xcarchive found"
             exit 1
           fi
-
-          APP=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -type d -name "*.app" -print -quit)
-          if [ -z "$APP" ]; then
+          APP_PATH=$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name "*.app" -print -quit)
+          if [ -z "$APP_PATH" ]; then
             echo "No iOS application found in archive"
             exit 1
           fi
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -r OmniAgenda-unsigned.ipa Payload
 
-          mkdir -p package/Payload
-          ditto "$APP" "package/Payload/$(basename "$APP")"
-          cd package
-          zip -qry ../OmniAgenda-unsigned.ipa Payload
-
-      - name: Upload IPA
+      - name: Upload iOS Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OmniAgenda-unsigned-IPA
-          path: OmniAgenda-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 7
-
+          name: OmniAgenda-unsigned-ipa
+          path: build/OmniAgenda-unsigned.ipa
+'@ | Set-Content -Path .github\workflows\ios-ipa.yml -Encoding UTF8
