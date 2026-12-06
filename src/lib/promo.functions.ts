@@ -17,7 +17,7 @@ const codeSchema = z.string().trim().min(2).max(40);
 
 export const validatePromoCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ code: codeSchema, plan: planSchema }).parse(d))
+  .validator((d: unknown) => z.object({ code: codeSchema, plan: planSchema }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: res, error } = await asRpc(context.supabase).rpc("validate_promo_code", {
       _code: data.code,
@@ -29,7 +29,7 @@ export const validatePromoCode = createServerFn({ method: "POST" })
 
 export const redeemPromoCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ code: codeSchema, plan: planSchema, amountCents: z.number().int().min(0).max(10_000_000).optional() }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -46,7 +46,7 @@ export const redeemPromoCode = createServerFn({ method: "POST" })
 
 export const adminListPromoCodes = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ search: z.string().max(80).optional(), limit: z.number().int().min(1).max(100).optional(), offset: z.number().int().min(0).optional() }).parse(d ?? {}),
   )
   .handler(async ({ data, context }) => {
@@ -79,7 +79,7 @@ export type PromoUpsertInput = z.infer<typeof upsertSchema>;
 
 export const adminSavePromoCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => upsertSchema.parse(d))
+  .validator((d: unknown) => upsertSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { data: res, error } = await asRpc(context.supabase).rpc("admin_upsert_promo_code", {
       _payload: data,
@@ -90,7 +90,7 @@ export const adminSavePromoCode = createServerFn({ method: "POST" })
 
 export const adminTogglePromoCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid(), active: z.boolean() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid(), active: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await asRpc(context.supabase).rpc("admin_set_promo_active", { _id: data.id, _active: data.active });
     return { ok: !error };
@@ -98,7 +98,7 @@ export const adminTogglePromoCode = createServerFn({ method: "POST" })
 
 export const adminDeletePromoCode = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { error } = await asRpc(context.supabase).rpc("admin_delete_promo_code", { _id: data.id });
     return { ok: !error };
@@ -106,7 +106,7 @@ export const adminDeletePromoCode = createServerFn({ method: "POST" })
 
 export const adminPromoRedemptions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: res, error } = await asRpc(context.supabase).rpc("admin_promo_redemptions", { _promo_id: data.id });
     if (error) return { ok: false as const, data: null };

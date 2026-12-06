@@ -41,6 +41,14 @@ jobs:
       - name: TypeScript check
         run: pnpm exec tsc --noEmit
 
+      - name: Billing provider regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:billing
+
+      - name: Paid seat migration regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:seats
+
       - name: Production build
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: pnpm build

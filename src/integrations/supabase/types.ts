@@ -1156,6 +1156,18 @@ export type Database = {
         Returns: boolean
       }
       claim_org_invitations: { Args: never; Returns: number }
+      billing_seat_capacity: {
+        Args: { _owner: string }
+        Returns: { plan: string; seat_limit: number | null }[]
+      }
+      billing_seat_usage: {
+        Args: { _owner: string; _exclude?: string | null }
+        Returns: number
+      }
+      org_seat_usage: {
+        Args: { _org: string }
+        Returns: Json
+      }
       claim_billing_webhook_event: {
         Args: { _event_id: string; _event_type: string; _payload: Json; _provider: string }
         Returns: boolean

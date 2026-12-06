@@ -10,10 +10,13 @@
     "verify:landing": "vite-node scripts/verify-landing-claims.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "test:billing": "vite-node --config scripts/vite-test.config.mjs scripts/test-billing.mjs",
+    "test:seats": "node scripts/test-seat-capacity.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
+    "@lovable.dev/mcp-js": "3.6.2",
     "@radix-ui/react-accordion": "^1.2.12",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-aspect-ratio": "^1.1.8",
@@ -71,6 +74,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@eslint/js": "^9.32.0",
     "@lovable.dev/vite-tanstack-config": "2.13.1",
     "@tauri-apps/cli": "^2.12.6",

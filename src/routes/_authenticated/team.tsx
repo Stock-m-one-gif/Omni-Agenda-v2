@@ -423,11 +423,11 @@ function OrganizationPanel({
                       {seats && (
                         <p className="text-xs text-muted-foreground">
                           {seats.limit === null ? (
-                            <>{seats.used} member(s) · unlimited seats</>
+                            <>{seats.used} seat(s) used across your organizations · unlimited</>
                           ) : (
                             <>
-                              {seats.used} of {seats.limit} seat{seats.limit > 1 ? "s" : ""} used
-                              {!seats.can_invite && " — upgrade to invite more"}
+                              {seats.used} of {seats.limit} seat{seats.limit > 1 ? "s" : ""} used across the billing account
+                              {!seats.can_invite && " — add paid seats to invite more"}
                             </>
                           )}
                         </p>

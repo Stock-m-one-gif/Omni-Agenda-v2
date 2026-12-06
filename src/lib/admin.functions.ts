@@ -60,7 +60,7 @@ const pageInput = z.object({
 
 export const adminListUsers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => pageInput.parse(d))
+  .validator((d: unknown) => pageInput.parse(d))
   .handler(async ({ data, context }) =>
     call(context as Ctx, "admin_list_users", {
       _search: data.search ?? null,
@@ -74,7 +74,7 @@ export const adminListUsers = createServerFn({ method: "POST" })
 
 export const adminUserDetail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ userId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ userId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const res = await call(context as Ctx, "admin_user_detail", { _user_id: data.userId });
     if (res.ok) {
@@ -90,7 +90,7 @@ export const adminUserDetail = createServerFn({ method: "POST" })
 
 export const adminListSubscriptions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => pageInput.parse(d))
+  .validator((d: unknown) => pageInput.parse(d))
   .handler(async ({ data, context }) =>
     call(context as Ctx, "admin_list_subscriptions", {
       _search: data.search ?? null,
@@ -109,7 +109,7 @@ const paymentsInput = pageInput.extend({
 
 export const adminListPayments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => paymentsInput.parse(d))
+  .validator((d: unknown) => paymentsInput.parse(d))
   .handler(async ({ data, context }) =>
     call(context as Ctx, "admin_list_payments", {
       _search: data.search ?? null,
@@ -125,7 +125,7 @@ export const adminListPayments = createServerFn({ method: "POST" })
 
 export const adminListBusinessAccounts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => pageInput.parse(d))
+  .validator((d: unknown) => pageInput.parse(d))
   .handler(async ({ data, context }) =>
     call(context as Ctx, "admin_list_business_accounts", {
       _search: data.search ?? null,
@@ -136,7 +136,7 @@ export const adminListBusinessAccounts = createServerFn({ method: "POST" })
 
 export const adminSystemActivity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       source: z.string().max(20).optional(),
       limit: z.number().int().min(1).max(100).optional(),
@@ -153,7 +153,7 @@ export const adminSystemActivity = createServerFn({ method: "POST" })
 
 export const adminRevenueAnalytics = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ months: z.number().int().min(1).max(36).optional() }).parse(d))
+  .validator((d: unknown) => z.object({ months: z.number().int().min(1).max(36).optional() }).parse(d))
   .handler(async ({ data, context }) =>
     call(context as Ctx, "admin_revenue_analytics", { _months: data.months ?? 12 }),
   );
