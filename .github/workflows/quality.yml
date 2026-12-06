@@ -35,10 +35,12 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
+        id: dependencies
         run: pnpm install --frozen-lockfile
 
       - name: TypeScript check
         run: pnpm exec tsc --noEmit
 
       - name: Production build
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: pnpm build
