@@ -109,13 +109,6 @@ export const createOrganization = createServerFn({ method: "POST" })
       .select()
       .single();
     if (error) return { ok: false as const, error: error.message };
-    await supabase.from("organization_members").insert({
-      organization_id: org.id,
-      user_id: context.userId,
-      role: "owner",
-      status: "active",
-      joined_at: new Date().toISOString(),
-    });
     await logOrg(supabase, org.id, context.userId, "organization_created", "organization", org.id, {
       name: org.name,
     });
@@ -171,7 +164,7 @@ export const listMembers = createServerFn({ method: "POST" })
     // promouvoir administrateur quelqu'un qui était déjà parti.
     const { data: members } = await supabase
       .from("organization_members")
-      .select("*")
+      .select("id,organization_id,user_id,email,role,status,invited_by,invited_at,joined_at,created_at,updated_at,invite_expires_at,invite_revoked_at,invite_accepted_at")
       .eq("organization_id", data.organizationId)
       .neq("status", "removed")
       .order("created_at", { ascending: true });
@@ -188,55 +181,6 @@ export const listMembers = createServerFn({ method: "POST" })
     };
   });
 
-export const inviteMember = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d: unknown) =>
-    z
-      .object({
-        organizationId: uuid,
-        email: z.string().email().max(180),
-        role: roleSchema.default("member"),
-      })
-      .parse(d),
-  )
-  .handler(async ({ data, context }) => {
-    const supabase = context.supabase as AnyClient;
-    try {
-      await requireRole(supabase, data.organizationId, context.userId, "admin");
-    } catch {
-      return { ok: false as const, error: "NOT_AUTHORIZED" };
-    }
-    if (data.role === "owner") return { ok: false as const, error: "INVALID_ROLE" };
-    const { error } = await supabase.from("organization_members").insert({
-      organization_id: data.organizationId,
-      email: data.email.toLowerCase(),
-      role: data.role,
-      status: "invited",
-      invited_by: context.userId,
-      invited_at: new Date().toISOString(),
-    });
-    if (error) return { ok: false as const, error: error.message };
-    // The membership row is the source of truth: a mail failure must not fail
-    // the invite, the email can always be re-queued later.
-    let emailQueued = false;
-    try {
-      const { data: queued } = await supabase.rpc("queue_org_invite_email", {
-        _organization_id: data.organizationId,
-        _email: data.email.toLowerCase(),
-        _role: data.role,
-      });
-      emailQueued = queued === true;
-    } catch {
-      emailQueued = false;
-    }
-    await logOrg(supabase, data.organizationId, context.userId, "member_invited", "member", null, {
-      email: data.email,
-      role: data.role,
-      email_queued: emailQueued,
-    });
-    return { ok: true as const, emailQueued };
-  });
-
 export const changeMemberRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
@@ -250,11 +194,11 @@ export const changeMemberRole = createServerFn({ method: "POST" })
       return { ok: false as const, error: "NOT_AUTHORIZED" };
     }
     if (data.role === "owner") return { ok: false as const, error: "INVALID_ROLE" };
-    const { error } = await supabase
-      .from("organization_members")
-      .update({ role: data.role })
-      .eq("id", data.memberId)
-      .eq("organization_id", data.organizationId);
+    const { error } = await supabase.rpc("change_org_member_role", {
+      _org: data.organizationId,
+      _member_id: data.memberId,
+      _role: data.role,
+    });
     if (error) return { ok: false as const, error: error.message };
     await logOrg(
       supabase,

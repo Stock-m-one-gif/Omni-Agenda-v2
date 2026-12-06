@@ -204,25 +204,13 @@ export const addTeamMember = createServerFn({ method: "POST" })
       .select("id, user_id, email")
       .eq("organization_id", data.organizationId)
       .ilike("email", email)
+      .neq("status", "removed")
       .maybeSingle();
 
-    let member = existing;
-    if (!member) {
-      const { data: inserted, error } = await supabase
-        .from("organization_members")
-        .insert({
-          organization_id: data.organizationId,
-          email,
-          role: "member",
-          status: "invited",
-          invited_by: context.userId,
-          invited_at: new Date().toISOString(),
-        })
-        .select("id, user_id, email")
-        .single();
-      if (error) return { ok: false as const, error: error.message };
-      member = inserted;
-    }
+    // New organization members must accept a signed invitation first.
+    // Never create a tokenless reservation from the team screen.
+    const member = existing;
+    if (!member) return { ok: false as const, error: "INVITE_TO_ORGANIZATION_FIRST" };
 
     const { error: tmError } = await supabase.from("team_members").upsert(
       {

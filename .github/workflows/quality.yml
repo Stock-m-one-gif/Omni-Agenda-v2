@@ -49,6 +49,10 @@ jobs:
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: pnpm test:seats
 
+      - name: Organization security regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:org-security
+
       - name: Production build
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: pnpm build
