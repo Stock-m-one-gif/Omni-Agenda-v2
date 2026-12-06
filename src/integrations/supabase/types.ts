@@ -871,6 +871,7 @@ export type Database = {
           ended_at: string | null
           id: string
           plan: Database["public"]["Enums"]["app_plan"]
+          past_due_since: string | null
           provider: string | null
           provider_customer_id: string | null
           provider_subscription_id: string | null
@@ -892,6 +893,7 @@ export type Database = {
           ended_at?: string | null
           id?: string
           plan?: Database["public"]["Enums"]["app_plan"]
+          past_due_since?: string | null
           provider?: string | null
           provider_customer_id?: string | null
           provider_subscription_id?: string | null
@@ -913,6 +915,7 @@ export type Database = {
           ended_at?: string | null
           id?: string
           plan?: Database["public"]["Enums"]["app_plan"]
+          past_due_since?: string | null
           provider?: string | null
           provider_customer_id?: string | null
           provider_subscription_id?: string | null
