@@ -19,6 +19,7 @@ export interface Subscription {
   cancel_at_period_end: boolean;
   trial_start: string | null;
   trial_end: string | null;
+  past_due_since: string | null;
   seats: number;
 }
 
@@ -32,6 +33,7 @@ const FREE_SUB: Subscription = {
   cancel_at_period_end: false,
   trial_start: null,
   trial_end: null,
+  past_due_since: null,
   seats: 1,
 };
 
@@ -65,6 +67,7 @@ export const useSubscription = () => {
         cancel_at_period_end: !!row.cancel_at_period_end,
         trial_start: row.trial_start ?? null,
         trial_end: row.trial_end ?? null,
+        past_due_since: row.past_due_since ?? null,
         seats: row.seats ?? 1,
       };
     },
