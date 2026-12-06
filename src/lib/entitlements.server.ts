@@ -36,7 +36,7 @@ export const isPlatformOwner = async (supabase: Client, userId: string): Promise
 export const getPlan = async (supabase: Client, userId: string): Promise<Plan> => {
   const { data } = await supabase
     .from("subscriptions")
-    .select("plan, status, current_period_end, trial_end")
+    .select("plan, status, current_period_end, trial_end, past_due_since")
     .eq("user_id", userId)
     .maybeSingle();
   return resolvePlan(data);
