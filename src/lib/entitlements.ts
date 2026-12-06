@@ -21,10 +21,11 @@ export interface SubscriptionLike {
   status: SubscriptionStatus | string;
   current_period_end?: string | null;
   trial_end?: string | null;
+  past_due_since?: string | null;
 }
 
-/** Statuses that still grant the paid plan. */
-const ENTITLED_STATUSES = new Set(["active", "trialing", "past_due"]);
+/** A failed renewal gets a bounded 7-day recovery window, never indefinite access. */
+const PAST_DUE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Mirrors public.current_plan() in the database.
@@ -32,9 +33,15 @@ const ENTITLED_STATUSES = new Set(["active", "trialing", "past_due"]);
  */
 export const resolvePlan = (s: SubscriptionLike | null | undefined): Plan => {
   if (!s || s.plan === "free") return "free";
-  if (ENTITLED_STATUSES.has(s.status)) {
-    if (s.status === "trialing" && s.trial_end && new Date(s.trial_end) <= new Date()) return "free";
+  if (s.status === "active") return s.plan;
+  if (s.status === "trialing") {
+    if (s.trial_end && new Date(s.trial_end) <= new Date()) return "free";
     return s.plan;
+  }
+  if (s.status === "past_due") {
+    const since = s.past_due_since ? new Date(s.past_due_since).getTime() : Number.NaN;
+    if (Number.isFinite(since) && Date.now() - since <= PAST_DUE_GRACE_MS) return s.plan;
+    return "free";
   }
   if (s.status === "canceled" && s.current_period_end && new Date(s.current_period_end) > new Date())
     return s.plan;
