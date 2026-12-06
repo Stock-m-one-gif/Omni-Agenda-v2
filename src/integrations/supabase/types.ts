@@ -295,6 +295,7 @@ export type Database = {
           event_id?: string
           event_type?: string
           id?: string
+          locked_at?: string | null
           payload?: Json | null
           processed_at?: string | null
           provider?: string
