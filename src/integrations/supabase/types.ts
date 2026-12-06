@@ -1151,6 +1151,10 @@ export type Database = {
         Returns: boolean
       }
       claim_org_invitations: { Args: never; Returns: number }
+      claim_billing_webhook_event: {
+        Args: { _event_id: string; _event_type: string; _payload: Json; _provider: string }
+        Returns: boolean
+      }
       current_plan: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_plan"]
