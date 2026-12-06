@@ -1,10 +1,9 @@
 /**
  * Payment provider webhook — the source of truth for subscription state.
  *
- * Security: the raw body signature is verified before anything is parsed or
- * written; unsigned or replayed requests are rejected with 401.
- * Idempotency: each provider event id is recorded once in
- * billing_webhook_events; repeats return 200 without reprocessing.
+ * Security: verify the provider signature before touching persistence.
+ * Reliability: a database lease makes delivery idempotent while allowing
+ * failed or abandoned (stale) deliveries to be retried safely.
  */
 import { createFileRoute } from "@tanstack/react-router";
 import type { BillingCycle, Plan, SubscriptionStatus } from "@/lib/plans";
@@ -13,7 +12,8 @@ const STATUS_MAP: Record<string, SubscriptionStatus> = {
   active: "active",
   trialing: "trialing",
   past_due: "past_due",
-  unpaid: "past_due",
+  // Stripe's terminal dunning state must not retain paid entitlements.
+  unpaid: "expired",
   canceled: "canceled",
   incomplete: "incomplete",
   incomplete_expired: "expired",
@@ -35,26 +35,55 @@ export const Route = createFileRoute("/api/public/billing/webhook")({
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-        // Idempotency guard: a unique (provider, event_id) makes this a no-op on repeats.
-        const { error: dupErr } = await supabaseAdmin.from("billing_webhook_events").insert({
-          provider: provider.name,
-          event_id: event.id,
-          event_type: event.type,
-          payload: event.raw as never,
-          status: "processing",
-        });
-        if (dupErr) {
-          if (/duplicate key/i.test(dupErr.message)) return new Response("ok (duplicate)");
-          console.error("[billing] webhook log", dupErr.message);
+        // Atomic claim: new events are inserted; failed events and stale leases
+        // can be reclaimed. A concurrent delivery cannot process the same event.
+        const { data: claimed, error: claimError } = await supabaseAdmin.rpc(
+          "claim_billing_webhook_event",
+          {
+            _provider: provider.name,
+            _event_id: event.id,
+            _event_type: event.type,
+            _payload: event.raw as never,
+          },
+        );
+
+        if (claimError) {
+          console.error("[billing] webhook claim failed", claimError.message);
           return new Response("Storage error", { status: 500 });
         }
 
-        const finish = async (status: "processed" | "ignored" | "failed", error?: string) => {
-          await supabaseAdmin
+        if (claimed !== true) {
+          const { data: existing, error: lookupError } = await supabaseAdmin
             .from("billing_webhook_events")
-            .update({ status, error: error ?? null, processed_at: new Date().toISOString() })
+            .select("status")
+            .eq("provider", provider.name)
+            .eq("event_id", event.id)
+            .maybeSingle();
+
+          if (lookupError) {
+            console.error("[billing] webhook status lookup failed", lookupError.message);
+            return new Response("Storage error", { status: 500 });
+          }
+          if (existing?.status === "processed" || existing?.status === "ignored") {
+            return new Response("ok (duplicate)");
+          }
+          // A fresh delivery is currently being processed. A non-2xx response
+          // asks Stripe to retry if the active worker subsequently crashes.
+          return new Response("Event is already being processed", { status: 503 });
+        }
+
+        const finish = async (status: "processed" | "ignored" | "failed", error?: string) => {
+          const { error: finishError } = await supabaseAdmin
+            .from("billing_webhook_events")
+            .update({
+              status,
+              error: error ?? null,
+              processed_at: status === "failed" ? null : new Date().toISOString(),
+              locked_at: null,
+            })
             .eq("provider", provider.name)
             .eq("event_id", event.id);
+          if (finishError) throw new Error(`Could not finalize webhook event: ${finishError.message}`);
         };
 
         try {
@@ -188,8 +217,12 @@ export const Route = createFileRoute("/api/public/billing/webhook")({
           return new Response("ok");
         } catch (e) {
           console.error("[billing] webhook processing failed", e);
-          await finish("failed", e instanceof Error ? e.message : "unknown");
-          // 500 asks the provider to retry; the idempotency row is marked failed.
+          try {
+            await finish("failed", e instanceof Error ? e.message : "unknown");
+          } catch (finishError) {
+            console.error("[billing] webhook failure state could not be saved", finishError);
+          }
+          // A failed event is reclaimable by the next provider delivery.
           return new Response("Processing error", { status: 500 });
         }
       },
