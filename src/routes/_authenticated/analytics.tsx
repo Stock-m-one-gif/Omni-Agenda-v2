@@ -636,7 +636,7 @@ function AnalyticsPage() {
                   ),
                 )}
               </div>
-              <div className="flex gap-2 mt-2 max-sm:flex-col max-sm:min-w-0">
+              <div className="flex gap-2 mt-2 max-sm:grid max-sm:grid-cols-2 max-sm:min-w-0">
                 <Input
                   type="date"
                   aria-label="Start date"
@@ -645,7 +645,7 @@ function AnalyticsPage() {
                     setFrom(e.target.value);
                     setQuick("custom");
                   }}
-                  className="h-9 max-sm:block max-sm:min-w-0 max-sm:w-full max-sm:max-w-full max-sm:appearance-none"
+                  className="h-9 max-sm:block max-sm:box-border max-sm:min-w-0 max-sm:w-full max-sm:max-w-full max-sm:px-2 max-sm:appearance-none max-sm:[&::-webkit-date-and-time-value]:min-w-0 max-sm:[&::-webkit-date-and-time-value]:text-left"
                 />
                 <Input
                   type="date"
@@ -655,7 +655,7 @@ function AnalyticsPage() {
                     setTo(e.target.value);
                     setQuick("custom");
                   }}
-                  className="h-9 max-sm:block max-sm:min-w-0 max-sm:w-full max-sm:max-w-full max-sm:appearance-none"
+                  className="h-9 max-sm:block max-sm:box-border max-sm:min-w-0 max-sm:w-full max-sm:max-w-full max-sm:px-2 max-sm:appearance-none max-sm:[&::-webkit-date-and-time-value]:min-w-0 max-sm:[&::-webkit-date-and-time-value]:text-left"
                 />
               </div>
             </div>

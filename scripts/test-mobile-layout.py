@@ -36,11 +36,13 @@ def check_date_range(page, width, mobile=True):
         assert box["x"] >= row["x"] - 1 and box["x"] + box["width"] <= row["x"] + row["width"] + 1, (box, row)
         assert box["x"] >= card["x"] and box["x"] + box["width"] <= card["x"] + card["width"], (box, card)
     check_no_overlap(a, b)
+    assert abs(a["y"] - b["y"]) <= 1 and a["x"] + a["width"] + 4 <= b["x"], (a, b)
     if mobile:
-        assert abs(a["x"] - b["x"]) <= 1 and abs(a["width"] - row["width"]) <= 1 and abs(b["width"] - row["width"]) <= 1, (a, b, row)
-        assert a["y"] + a["height"] + 4 <= b["y"], (a, b)
-    else:
-        assert abs(a["y"] - b["y"]) <= 1 and a["x"] + a["width"] < b["x"], (a, b)
+        assert abs(a["width"] - b["width"]) <= 1, (a, b)
+        assert abs(a["x"] - row["x"]) <= 1 and abs(b["x"] + b["width"] - row["x"] - row["width"]) <= 1, (a, b, row)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width + 1
+        for field in (start, end):
+            assert field.evaluate("(el) => getComputedStyle(el).appearance") == "none"
     start.fill("2026-12-01")
     end.fill("2026-12-31")
     expect(start).to_have_value("2026-12-01")
