@@ -32,6 +32,7 @@ def session():
 TABLES = {
     "agendas": [{"id":str(uuid.uuid4()),"user_id":UID,"name":"Home","color":"#8b5cf6","icon":"Home","created_at":NOW}],
     "events": [], "notifications": [], "activity_logs": [],
+    "organization_members": [], "agenda_permissions": [],
     "profiles": [{"id":UID,"display_name":"Smoke user","default_density":"comfortable","default_view":"month","dark_mode":False,"notifications_enabled":False,"notification_lead_times":[15],"timezone":"UTC"}],
     "subscriptions":[{"id":str(uuid.uuid4()),"user_id":UID,"plan":"business","status":"active","seats":5}],
     "subscription_events": [], "billing_transactions": [], "payment_transactions": [],
@@ -97,6 +98,7 @@ class Fixture(BaseHTTPRequestHandler):
             return self.reply(USER)
         if path=="/auth/v1/logout": return self.reply(status=204)
         if path=="/rest/v1/rpc/is_platform_owner": return self.reply(False)
+        if path=="/rest/v1/rpc/claim_org_invitations": return self.reply(0)
         table=path.removeprefix("/rest/v1/")
         if table not in TABLES:
             UNEXPECTED.append((self.command,path))
