@@ -247,4 +247,9 @@ def smoke():
         server.shutdown()
         server.server_close()
 
-if __name__=="__main__": smoke()
+if __name__=="__main__":
+    smoke()
+    import subprocess
+    import sys
+    from pathlib import Path
+    subprocess.run([sys.executable, str(Path(__file__).with_name("test-mobile-layout.py"))], check=True)

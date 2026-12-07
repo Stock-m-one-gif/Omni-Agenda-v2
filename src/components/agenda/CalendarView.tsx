@@ -1,4 +1,4 @@
-import { Rows3, Rows2, CalendarDays } from "lucide-react";
+import { Rows3, Rows2, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -127,39 +127,48 @@ export function CalendarView({
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <div className="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-2 border-b bg-card/30">
-        <div className="flex items-center gap-1">
-          <Button variant="outline" size="sm" onClick={() => navigate(0)} className="gap-1.5">
+      <div className="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-2 border-b bg-card/30 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-2 max-sm:px-3">
+        <div className="flex items-center gap-1 max-sm:col-start-2 max-sm:row-start-1">
+          <Button variant="outline" size="sm" onClick={() => navigate(-1)} aria-label="Previous period" className="w-8 px-0 sm:hidden">
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => navigate(0)} aria-label="Today" className="gap-1.5 max-sm:w-8 max-sm:px-0">
             <CalendarDays className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Today</span>
           </Button>
+          <Button variant="outline" size="sm" onClick={() => navigate(1)} aria-label="Next period" className="w-8 px-0 sm:hidden">
+            <ChevronRight className="h-4 w-4" />
+          </Button>
         </div>
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-1 min-w-0 max-sm:col-start-1 max-sm:row-start-1 max-sm:flex-col max-sm:items-start max-sm:gap-0">
           <h2
             className={cn(
-              "text-base sm:text-lg font-semibold capitalize whitespace-nowrap transition-transform duration-200",
+              "text-base sm:text-lg font-semibold capitalize whitespace-nowrap transition-transform duration-200 max-sm:whitespace-normal max-sm:leading-tight",
               scrollDir === -1 && "-translate-x-2 opacity-70",
               scrollDir === 1 && "translate-x-2 opacity-70",
             )}
           >
             {title}
           </h2>
-          <span className="text-muted-foreground/50">·</span>
+          <span className="text-muted-foreground/50 max-sm:hidden">·</span>
+          <div className="contents max-sm:flex max-sm:items-center max-sm:gap-1.5 max-sm:min-w-0 max-sm:max-w-full">
           {activeAgenda ? (
             <>
               <span
                 className="h-2.5 w-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: activeAgenda.color }}
               />
-              <span className="text-sm font-medium truncate">{activeAgenda.name}</span>
+              <span className="text-sm font-medium truncate max-sm:text-xs">{activeAgenda.name}</span>
             </>
           ) : (
             <>
               <span className="h-2.5 w-2.5 rounded-full bg-gradient-primary shrink-0" />
-              <span className="text-sm font-medium">Agenda Global</span>
+              <span className="text-sm font-medium max-sm:text-xs">Agenda Global</span>
             </>
           )}
+          </div>
         </div>
+        <div className="contents max-sm:col-span-2 max-sm:row-start-2 max-sm:flex max-sm:flex-row-reverse max-sm:items-center max-sm:gap-2">
         {view === "month" && (
           <Toggle
             pressed={density === "compact"}
@@ -167,7 +176,7 @@ export function CalendarView({
             size="sm"
             aria-label="Toggle compact density"
             title={density === "compact" ? "Compact view" : "Comfortable view"}
-            className="gap-1.5 text-xs"
+            className="gap-1.5 text-xs max-sm:shrink-0"
           >
             {density === "compact" ? (
               <Rows3 className="h-3.5 w-3.5" />
@@ -179,14 +188,19 @@ export function CalendarView({
             </span>
           </Toggle>
         )}
-        <Tabs value={view} onValueChange={(v) => onViewChange(v as CalendarViewMode)}>
-          <TabsList>
-            <TabsTrigger value="month">Month</TabsTrigger>
-            <TabsTrigger value="week">Week</TabsTrigger>
-            <TabsTrigger value="day">Day</TabsTrigger>
-            <TabsTrigger value="list">List</TabsTrigger>
+        <Tabs
+          value={view}
+          onValueChange={(v) => onViewChange(v as CalendarViewMode)}
+          className="max-sm:min-w-0 max-sm:flex-1"
+        >
+          <TabsList className="max-sm:grid max-sm:w-full max-sm:grid-cols-4">
+            <TabsTrigger value="month" className="max-sm:px-1 max-sm:text-xs">Month</TabsTrigger>
+            <TabsTrigger value="week" className="max-sm:px-1 max-sm:text-xs">Week</TabsTrigger>
+            <TabsTrigger value="day" className="max-sm:px-1 max-sm:text-xs">Day</TabsTrigger>
+            <TabsTrigger value="list" className="max-sm:px-1 max-sm:text-xs">List</TabsTrigger>
           </TabsList>
         </Tabs>
+        </div>
       </div>
 
       <div

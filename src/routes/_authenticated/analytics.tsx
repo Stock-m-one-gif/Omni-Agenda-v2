@@ -16,6 +16,7 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Sparkles,
   BarChart3,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -513,23 +515,44 @@ function AnalyticsPage() {
     <div className="min-h-screen bg-gradient-subtle">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b bg-card/70 backdrop-blur-md">
-        <div className="flex items-center gap-3 px-4 sm:px-6 h-16">
-          <Button asChild variant="ghost" size="sm" className="gap-2">
-            <Link to="/app">
-              <ArrowLeft className="h-4 w-4" /> Back
+        <div className="flex items-center gap-3 px-4 sm:px-6 h-16 max-sm:gap-2 max-sm:px-3">
+          <Button asChild variant="ghost" size="sm" className="gap-2 max-sm:w-8 max-sm:px-0 max-sm:shrink-0">
+            <Link to="/app" aria-label="Back">
+              <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Back</span>
             </Link>
           </Button>
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-primary text-primary-foreground shadow-elegant">
+          <div className="flex items-center gap-2 max-sm:min-w-0 max-sm:gap-1.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-primary text-primary-foreground shadow-elegant max-sm:h-7 max-sm:w-7 max-sm:shrink-0 max-[360px]:hidden">
               <BarChart3 className="h-5 w-5" />
             </div>
-            <div className="leading-tight">
-              <div className="text-sm font-semibold">Analytics & Reports</div>
+            <div className="leading-tight max-sm:min-w-0">
+              <div className="text-sm font-semibold max-sm:whitespace-nowrap">Analytics & Reports</div>
               <div className="text-xs text-muted-foreground">Filter, analyze, export</div>
             </div>
           </div>
           {canExport && (
-            <div className="ml-auto flex items-center gap-2">
+            <>
+            <div className="ml-auto shrink-0 sm:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-1 px-2">
+                    <Download className="h-4 w-4" /> Export <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={guardExport(exportCSV)}>
+                    <Download className="h-4 w-4" /> CSV
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={guardExport(exportExcel)}>
+                    <FileSpreadsheet className="h-4 w-4" /> Excel
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={guardExport(exportPDF)}>
+                    <FileText className="h-4 w-4" /> PDF Report
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <div className="ml-auto hidden items-center gap-2 sm:flex">
               <Button
                 onClick={guardExport(exportCSV)}
                 variant="outline"
@@ -557,6 +580,7 @@ function AnalyticsPage() {
                 <span className="hidden sm:inline">PDF Report</span>
               </Button>
             </div>
+            </>
           )}
         </div>
       </header>

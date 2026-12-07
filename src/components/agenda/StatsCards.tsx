@@ -45,14 +45,14 @@ export function StatsCards({ events, range, onRangeChange }: Props) {
 
   return (
     <div className="px-4 sm:px-6 pt-3">
-      <div className="flex items-center justify-between mb-2">
-        <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Overview</h2>
-        <Tabs value={range} onValueChange={(v) => onRangeChange(v as StatsRange)}>
+      <div className="flex items-center justify-between mb-2 max-sm:gap-1.5">
+        <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider max-sm:shrink-0">Overview</h2>
+        <Tabs value={range} onValueChange={(v) => onRangeChange(v as StatsRange)} className="max-sm:min-w-0">
           <TabsList className="h-8">
-            <TabsTrigger value="today" className="text-xs">Today</TabsTrigger>
-            <TabsTrigger value="week" className="text-xs">Week</TabsTrigger>
-            <TabsTrigger value="month" className="text-xs">Month</TabsTrigger>
-            <TabsTrigger value="year" className="text-xs">Year</TabsTrigger>
+            <TabsTrigger value="today" className="text-xs max-sm:px-1.5">Today</TabsTrigger>
+            <TabsTrigger value="week" className="text-xs max-sm:px-1.5">Week</TabsTrigger>
+            <TabsTrigger value="month" className="text-xs max-sm:px-1.5">Month</TabsTrigger>
+            <TabsTrigger value="year" className="text-xs max-sm:px-1.5">Year</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -87,9 +87,9 @@ function Card({ label, value, icon, tone }: { label: string; value: string; icon
     <div className="relative overflow-hidden rounded-xl border bg-card px-3 py-2.5 shadow-card hover:shadow-elegant transition-shadow">
       <div className={cn("absolute inset-0 bg-gradient-to-br opacity-60 pointer-events-none", toneClasses[tone])} />
       <div className="relative">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
-          <span className={cn("flex h-6 w-6 items-center justify-center rounded-md bg-background/70 backdrop-blur-sm", iconColor[tone])}>
+        <div className="flex items-center justify-between max-sm:gap-1">
+          <span className="text-[11px] font-medium text-muted-foreground max-sm:min-w-0">{label}</span>
+          <span className={cn("flex h-6 w-6 items-center justify-center rounded-md bg-background/70 backdrop-blur-sm max-sm:shrink-0", iconColor[tone])}>
             {icon}
           </span>
         </div>
