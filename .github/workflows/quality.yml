@@ -98,3 +98,31 @@ jobs:
             sleep 1
           done
           python scripts/test-browser-smoke.py
+
+
+  real-auth-mailpit:
+    name: Local Supabase Auth and captured email
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.108.0
+      - run: pnpm install --frozen-lockfile
+      - name: Start disposable Supabase (no hosted credentials)
+        run: |
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase status -o json > /tmp/omni-supabase-status.json
+      - name: Verify real Auth email templates and recovery
+        run: node scripts/test-auth-mailpit.mjs /tmp/omni-supabase-status.json
+      - name: Stop disposable database
+        if: always()
+        run: supabase stop --no-backup

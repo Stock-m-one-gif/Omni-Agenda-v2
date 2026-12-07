@@ -9,6 +9,8 @@ minimum_password_length = 8
 enable_signup = true
 enable_confirmations = true
 double_confirm_changes = true
+# Local email-capture test interval only; hosted rate limits remain unchanged.
+max_frequency = "1s"
 
 [auth.email.template.confirmation]
 subject = "Confirm your OmniAgenda email"
@@ -17,3 +19,7 @@ content_path = "./supabase/templates/confirm-signup.html"
 [auth.email.template.recovery]
 subject = "Reset your OmniAgenda password"
 content_path = "./supabase/templates/recover-password.html"
+
+[local_smtp]
+enabled = true
+port = 54324

@@ -7,6 +7,9 @@ Do not merge or deploy the draft launch-audit branch until staging is verified. 
 - `pnpm test:billing`, `pnpm test:seats`, `pnpm test:org-security`, `pnpm test:auth-links`
 - Chromium fixture: run Vite with `VITE_SUPABASE_URL=http://127.0.0.1:54329 VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke_test pnpm dev --port 3100 --strictPort`, install Python Playwright and Chromium, then `python scripts/test-browser-smoke.py`. This validates UI/API contracts, not real Auth or email delivery.
 
+## Real local email capture
+- With CLI 2.108.0 and Docker, start a local stack and run `supabase status -o json > /tmp/omni-supabase-status.json`, then `node scripts/test-auth-mailpit.mjs /tmp/omni-supabase-status.json`. Only loopback is accepted; no hosted credentials. Mailpit captures the real Auth emails locally; no messages leave the runner. CI runs this test with the full SQL migration chain. It does not prove delivery through a hosted SMTP provider.
+
 ## Separate Supabase staging project
 1. Confirm the canonical staging origin; set Auth Site URL to that HTTPS origin. Add exact redirect URLs for `/verify-email`, `/reset-password`, `/app`, `/auth` on that origin. Do not wildcard unrelated hosts or change production.
 2. Enable email signup, mandatory email confirmation, and minimum password length of 8 or stronger. Never disable confirmation to work around delivery issues.
@@ -15,5 +18,5 @@ Do not merge or deploy the draft launch-audit branch until staging is verified. 
 5. Apply pending migrations in order to staging only. Test old and new accounts, signup, login denied before confirmation, resend, confirmation on a different browser, invalid/expired/reused links, recovery for a known and unknown email, matching/mismatched passwords, successful reset, and rejection of the old password. Open reset URL without a token while signed in: no reset form should appear. Verify actual delivered links and sender identity, spam handling and rate limits.
 6. Test account switching, organization permissions, assignment and sharing/removal, analytics and audit feeds with two separate tenants. Verify that all UI RPC calls are available after migration.
 7. Run billing with Stripe test keys and test-mode webhooks only; check checkout, seat changes, reconciliation and entitlement access. Never use real cards or live payment webhooks for staging.
-8. Review the TanStack Start CSRF middleware warning in CI. Existing authenticated server functions require explicit bearer tokens; verify same-origin request protections and public server functions before release.
+8. Server function CSRF middleware is enabled; CI checks valid same-origin calls and rejects cross-site or missing-origin metadata (403). Verify same-origin RPCs behind the actual staging Worker; Stripe signed webhook remains outside this middleware.
 9. Record test results and obtain release approval separately. This checklist does not authorize production changes.

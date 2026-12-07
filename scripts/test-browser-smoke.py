@@ -136,6 +136,8 @@ def smoke():
             context.add_init_script("localStorage.setItem('omni_agenda_notif_prompted','1')")
             page=context.new_page()
             errors=[]
+            server_fn_responses=[]
+            page.on("response", lambda response: server_fn_responses.append(response) if "/_serverFn/" in response.url and response.url.startswith(APP+"/") else None)
             page.on("pageerror",lambda e:errors.append(str(e)))
             page.goto(APP+"/app")
             expect(page.get_by_role("heading",name="Welcome back")).to_be_visible(timeout=60000)
@@ -228,6 +230,15 @@ def smoke():
             page.goto(APP+"/reset-password")
             expect(page.get_by_label("New password",exact=True)).to_have_count(0)
             expect(page.get_by_role("alert")).to_contain_text("invalid or expired")
+            # Replay a genuine same-origin RPC request with forged cross-site
+            # browser metadata: it must be rejected before execution.
+            assert server_fn_responses, "No TanStack server-function requests observed"
+            valid = next((r for r in server_fn_responses if r.ok and r.request.method == "GET"), None)
+            assert valid is not None, "No successful same-origin RPC observed"
+            rejected = context.request.get(valid.url, headers={"Sec-Fetch-Site":"cross-site", "Origin":"https://attacker.example.invalid", "Authorization":"Bearer "+TOKEN, "x-tsr-serverFn":"true"})
+            assert rejected.status == 403, f"CSRF expected 403, received {rejected.status}"
+            rejected_without_metadata = context.request.get(valid.url, headers={"Authorization":"Bearer "+TOKEN, "x-tsr-serverFn":"true"})
+            assert rejected_without_metadata.status == 403, f"Missing origin expected 403, got {rejected_without_metadata.status}"
             assert not errors, errors
             assert not UNEXPECTED, UNEXPECTED
             browser.close()
