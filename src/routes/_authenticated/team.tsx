@@ -280,7 +280,7 @@ function OrganizationPanel({
   const showPermissions = canManage || access.canAnywhere("team.manage_permissions");
   const showAgendas = canManage || access.canAnywhere("shared.view");
   const showAnalytics = canManage || access.canAnywhere("analytics.view");
-  const showActivity = canManage || access.canAnywhere("activity.view");
+  const showActivity = canManage || current.role === "manager";
   // Tout membre voit « mes tâches » ; seul manager+ répartit le travail.
   const canAssign = canManage || current.role === "manager";
 

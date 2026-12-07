@@ -373,7 +373,7 @@ export const unshareAgenda = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ organizationId: uuid, agendaId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as AnyClient;
-    const { data: ok, error } = await supabase.rpc("unshare_agenda", { _agenda_id: data.agendaId });
+    const { data: ok, error } = await supabase.rpc("unshare_agenda", { _agenda: data.agendaId });
     if (error || !ok) return { ok: false as const, error: error?.message ?? "Could not unshare" };
     await logOrg(
       supabase,

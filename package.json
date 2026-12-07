@@ -13,7 +13,8 @@
     "tauri:build": "tauri build",
     "test:billing": "vite-node --config scripts/vite-test.config.mjs scripts/test-billing.mjs",
     "test:seats": "node scripts/test-seat-capacity.mjs",
-    "test:org-security": "node scripts/test-org-security.mjs"
+    "test:org-security": "node scripts/test-org-security.mjs",
+    "test:auth-links": "vite-node --config scripts/vite-test.config.mjs scripts/test-auth-links.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
