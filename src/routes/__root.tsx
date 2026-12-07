@@ -36,7 +36,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
@@ -126,19 +126,37 @@ function RootComponent() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     let mounted = true;
+    let unsubscribe: (() => void) | undefined;
+    let currentUserId: string | null | undefined;
+    let invalidateTimer: ReturnType<typeof setTimeout> | undefined;
     import("@/integrations/supabase/client").then(({ supabase }) => {
       if (!mounted) return;
-      const { data } = supabase.auth.onAuthStateChange((event) => {
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        const nextUserId = session?.user.id ?? null;
+        if (event === "INITIAL_SESSION") {
+          currentUserId = nextUserId;
+          return;
+        }
         if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-        router.invalidate();
-        if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+        // Account-scoped query keys must not display cached data from a
+        // different account in the same browser. Clear synchronously before
+        // any new route renders, and defer auth-dependent requests until the
+        // Supabase auth callback returns.
+        if (event === "SIGNED_OUT" || nextUserId !== currentUserId) queryClient.clear();
+        currentUserId = nextUserId;
+        clearTimeout(invalidateTimer);
+        invalidateTimer = setTimeout(() => {
+          if (!mounted) return;
+          void router.invalidate();
+          if (nextUserId) void queryClient.invalidateQueries();
+        }, 0);
       });
-      // Save unsubscribe for cleanup
-      (RootComponent as any)._unsub = () => data.subscription.unsubscribe();
+      unsubscribe = () => data.subscription.unsubscribe();
     });
     return () => {
       mounted = false;
-      (RootComponent as any)._unsub?.();
+      clearTimeout(invalidateTimer);
+      unsubscribe?.();
     };
   }, [router, queryClient]);
 

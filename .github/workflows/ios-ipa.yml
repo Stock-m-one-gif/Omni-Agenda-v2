@@ -1,9 +1,8 @@
 ﻿name: Build OmniAgenda iOS IPA
 
 on:
+  # Kept as a manual fallback; ios.yml is the single automatic iOS pipeline.
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   build-ios:

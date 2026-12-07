@@ -15,7 +15,7 @@
  *   BILLING_PROVIDER           "stripe" | "none" (auto-detected when omitted)
  */
 import { createHmac, timingSafeEqual } from "crypto";
-import type { BillingCycle, Plan } from "@/lib/plans";
+import { PLANS, type BillingCycle, type Plan } from "@/lib/plans";
 
 export class BillingError extends Error {
   constructor(public code: string, message: string) {
@@ -29,6 +29,7 @@ export interface CheckoutRequest {
   plan: Exclude<Plan, "free">;
   cycle: BillingCycle;
   customerId: string | null;
+  seats: number;
   successUrl: string;
   cancelUrl: string;
 }
@@ -48,8 +49,9 @@ export interface BillingProvider {
   cancel(providerSubscriptionId: string, atPeriodEnd: boolean): Promise<void>;
   /** Undoes a scheduled cancellation. */
   resume(providerSubscriptionId: string): Promise<void>;
-  /** Switches an existing subscription to another price. */
-  changePlan(providerSubscriptionId: string, plan: Exclude<Plan, "free">, cycle: BillingCycle): Promise<void>;
+  /** Opens a hosted confirmation for a plan/quantity change. */
+  changePlan(providerSubscriptionId: string, customerId: string, plan: Exclude<Plan, "free">, cycle: BillingCycle, seats: number, returnUrl: string): Promise<{ url: string }>;
+  readSubscription(id: string): Promise<Record<string, unknown>>;
   verifyWebhook(rawBody: string, headers: Headers): ProviderEvent | null;
 }
 
@@ -71,6 +73,7 @@ const noProvider: BillingProvider = {
   cancel: async () => notConfigured(),
   resume: async () => notConfigured(),
   changePlan: async () => notConfigured(),
+  readSubscription: async () => notConfigured(),
   verifyWebhook: () => null,
 };
 
@@ -85,6 +88,23 @@ const form = (obj: Record<string, string | number | boolean | undefined>) => {
   for (const [k, v] of Object.entries(obj)) if (v !== undefined) p.append(k, String(v));
   return p;
 };
+
+export const billingQuantity = (plan: Exclude<Plan, "free">, seats: number) => {
+  if (!Number.isInteger(seats) || seats < 1 || seats > PLANS.business.limits.maxTeamMembers)
+    throw new BillingError("INVALID_SEATS", "Invalid seat quantity.");
+  return plan === "business" ? seats : 1;
+};
+
+/** Stripe price IDs, not mutable metadata, determine paid entitlements. */
+export function stripePricePlan(id: unknown): { plan: Exclude<Plan, "free">; cycle: BillingCycle } | null {
+  if (typeof id !== "string" || !id) return null;
+  for (const plan of ["pro", "business"] as const) {
+    for (const cycle of ["monthly", "yearly"] as const) {
+      if (process.env[`STRIPE_PRICE_${plan.toUpperCase()}_${cycle.toUpperCase()}`] === id) return { plan, cycle };
+    }
+  }
+  return null;
+}
 
 const stripeDriver = (secretKey: string): BillingProvider => {
   const call = async (path: string, body?: URLSearchParams, method = "POST") => {
@@ -122,7 +142,7 @@ const stripeDriver = (secretKey: string): BillingProvider => {
         form({
           mode: "subscription",
           "line_items[0][price]": priceId(req.plan, req.cycle),
-          "line_items[0][quantity]": 1,
+          "line_items[0][quantity]": billingQuantity(req.plan, req.seats),
           success_url: req.successUrl,
           cancel_url: req.cancelUrl,
           client_reference_id: req.userId,
@@ -148,20 +168,32 @@ const stripeDriver = (secretKey: string): BillingProvider => {
       await call(`/subscriptions/${id}`, form({ cancel_at_period_end: false }));
     },
 
-    async changePlan(id, plan, cycle) {
+    async changePlan(id, customerId, plan, cycle, seats, returnUrl) {
+      const configuration = process.env.STRIPE_PORTAL_CONFIGURATION_ID;
+      if (!configuration) throw new BillingError("PORTAL_NOT_CONFIGURED", "Subscription changes are not configured.");
       const sub = await call(`/subscriptions/${id}`, undefined, "GET");
-      const itemId = sub?.items?.data?.[0]?.id;
-      if (!itemId) throw new BillingError("PROVIDER_ERROR", "The subscription could not be updated.");
-      await call(
-        `/subscriptions/${id}`,
-        form({
-          "items[0][id]": itemId,
-          "items[0][price]": priceId(plan, cycle),
-          proration_behavior: "create_prorations",
-          "metadata[plan]": plan,
-          "metadata[billing_cycle]": cycle,
-        }),
-      );
+      const item = sub?.items?.data?.[0];
+      if (sub?.customer !== customerId || sub?.items?.data?.length !== 1 || !item?.id)
+        throw new BillingError("PROVIDER_ERROR", "The subscription could not be updated.");
+      const session = await call("/billing_portal/sessions", form({
+        customer: customerId,
+        configuration,
+        return_url: returnUrl,
+        "flow_data[type]": "subscription_update_confirm",
+        "flow_data[subscription_update_confirm][subscription]": id,
+        "flow_data[subscription_update_confirm][items][0][id]": item.id,
+        "flow_data[subscription_update_confirm][items][0][price]": priceId(plan, cycle),
+        "flow_data[subscription_update_confirm][items][0][quantity]": billingQuantity(plan, seats),
+        "flow_data[after_completion][type]": "redirect",
+        "flow_data[after_completion][redirect][return_url]": returnUrl,
+      }));
+      if (typeof session.url !== "string") throw new BillingError("PROVIDER_ERROR", "No confirmation URL.");
+      return { url: session.url };
+    },
+
+    async readSubscription(id) {
+      if (!/^sub_[a-zA-Z0-9]+$/.test(id)) throw new BillingError("PROVIDER_ERROR", "Invalid subscription.");
+      return call(`/subscriptions/${id}`, undefined, "GET");
     },
 
     verifyWebhook(rawBody, headers) {
@@ -169,23 +201,24 @@ const stripeDriver = (secretKey: string): BillingProvider => {
       const header = headers.get("stripe-signature");
       if (!secret || !header) return null;
 
-      const parts = Object.fromEntries(
-        header.split(",").map((kv) => kv.split("=", 2) as [string, string]),
-      );
-      const timestamp = parts["t"];
-      const signature = parts["v1"];
-      if (!timestamp || !signature) return null;
+      const parts = header.split(",").map((kv) => kv.trim().split("=", 2));
+      const timestamp = parts.find(([key]) => key === "t")?.[1];
+      const signatures = parts.filter(([key]) => key === "v1").map(([, value]) => value);
+      if (!timestamp || !/^\d+$/.test(timestamp) || !signatures.length) return null;
+      const seconds = Number(timestamp);
+      if (!Number.isSafeInteger(seconds) || Math.abs(Date.now() / 1000 - seconds) > 300) return null;
 
-      // Reject replays older than 5 minutes.
-      if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return null;
+      const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest();
+      if (!signatures.some((signature) => {
+        if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) return false;
+        return timingSafeEqual(Buffer.from(signature, "hex"), expected);
+      })) return null;
 
-      const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
-      const a = Buffer.from(signature);
-      const b = Buffer.from(expected);
-      if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-
-      const event = JSON.parse(rawBody);
-      return { id: event.id as string, type: event.type as string, raw: event };
+      try {
+        const event = JSON.parse(rawBody);
+        if (typeof event?.id !== "string" || typeof event?.type !== "string") return null;
+        return { id: event.id, type: event.type, raw: event };
+      } catch { return null; }
     },
   };
 };

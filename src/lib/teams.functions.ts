@@ -22,7 +22,7 @@ const teamRole = z.enum(["manager", "employee", "viewer", "custom"]);
 
 export const listTeams = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     if (!(await orgRoleOf(supabase, data.organizationId, context.userId))) return { ok: false as const, teams: [] };
@@ -58,7 +58,7 @@ export const listTeams = createServerFn({ method: "POST" })
 
 export const createTeam = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       organizationId: uuid,
       name: z.string().trim().min(2).max(60),
@@ -91,7 +91,7 @@ export const createTeam = createServerFn({ method: "POST" })
 
 export const updateTeam = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       organizationId: uuid,
       teamId: uuid,
@@ -121,7 +121,7 @@ export const updateTeam = createServerFn({ method: "POST" })
 
 export const deleteTeam = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid, teamId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid, teamId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     // Passe par delete_team() (migration 20260826000004). Un simple DELETE sur
@@ -146,7 +146,7 @@ export const deleteTeam = createServerFn({ method: "POST" })
 /** Ce que la suppression d'une équipe va détruire — alimente la confirmation. */
 export const previewTeamDeletion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid, teamId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid, teamId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     const { data: res, error } = await supabase.rpc("preview_team_deletion", {
@@ -162,7 +162,7 @@ export const previewTeamDeletion = createServerFn({ method: "POST" })
 /** Ce que le retrait d'une personne d'une équipe va lui coûter. */
 export const previewTeamMemberRemoval = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid, teamMemberId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid, teamMemberId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     const { data: res, error } = await supabase.rpc("preview_team_member_removal", {
@@ -181,7 +181,7 @@ export const previewTeamMemberRemoval = createServerFn({ method: "POST" })
 /** Invite (or attach) a person to a team. The invitation is linked to their own account. */
 export const addTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       organizationId: uuid,
       teamId: uuid,
@@ -204,25 +204,13 @@ export const addTeamMember = createServerFn({ method: "POST" })
       .select("id, user_id, email")
       .eq("organization_id", data.organizationId)
       .ilike("email", email)
+      .neq("status", "removed")
       .maybeSingle();
 
-    let member = existing;
-    if (!member) {
-      const { data: inserted, error } = await supabase
-        .from("organization_members")
-        .insert({
-          organization_id: data.organizationId,
-          email,
-          role: "member",
-          status: "invited",
-          invited_by: context.userId,
-          invited_at: new Date().toISOString(),
-        })
-        .select("id, user_id, email")
-        .single();
-      if (error) return { ok: false as const, error: error.message };
-      member = inserted;
-    }
+    // New organization members must accept a signed invitation first.
+    // Never create a tokenless reservation from the team screen.
+    const member = existing;
+    if (!member) return { ok: false as const, error: "INVITE_TO_ORGANIZATION_FIRST" };
 
     const { error: tmError } = await supabase.from("team_members").upsert(
       {
@@ -246,7 +234,7 @@ export const addTeamMember = createServerFn({ method: "POST" })
 
 export const setTeamMemberRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ organizationId: uuid, teamMemberId: uuid, role: teamRole }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -270,7 +258,7 @@ export const setTeamMemberRole = createServerFn({ method: "POST" })
 
 export const removeTeamMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid, teamMemberId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid, teamMemberId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     try {
@@ -308,7 +296,7 @@ export const removeTeamMember = createServerFn({ method: "POST" })
 
 export const listAgendaPermissions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     try {
@@ -326,7 +314,7 @@ export const listAgendaPermissions = createServerFn({ method: "POST" })
 /** Grant / replace the permission set of one member on one shared agenda. */
 export const setAgendaAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       organizationId: uuid,
       agendaId: uuid,
@@ -482,7 +470,7 @@ export const myAccessScope = createServerFn({ method: "GET" })
 
 export const explainAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({ organizationId: uuid, userId: uuid, agendaId: uuid }).parse(d),
   )
   .handler(async ({ data, context }) => {
@@ -512,7 +500,7 @@ export const explainAccess = createServerFn({ method: "POST" })
 /** Qui a accès à cet agenda, et à quel titre — la question d'un audit. */
 export const agendaAccessOverview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ organizationId: uuid, agendaId: uuid }).parse(d))
+  .validator((d: unknown) => z.object({ organizationId: uuid, agendaId: uuid }).parse(d))
   .handler(async ({ data, context }) => {
     const supabase = context.supabase as any;
     const { data: res, error } = await supabase.rpc("agenda_access_overview", {

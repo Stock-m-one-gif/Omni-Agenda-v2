@@ -26,13 +26,13 @@ export function TopBar({ search, onSearch, onQuickCreate, dark, onToggleDark, on
     navigate({ to: "/auth", replace: true });
   };
   return (
-    <header className="flex items-center gap-3 h-16 px-4 sm:px-6 border-b bg-card/60 backdrop-blur-sm">
+    <header className="flex items-center gap-3 h-16 px-4 sm:px-6 max-sm:gap-1.5 max-sm:px-3 border-b bg-card/60 backdrop-blur-sm">
       {onOpenMobileSidebar && (
         <Button variant="ghost" size="icon" className="md:hidden" onClick={onOpenMobileSidebar} aria-label="Open menu">
           <Menu className="h-5 w-5" />
         </Button>
       )}
-      <div className="relative flex-1 max-w-xl">
+      <div className="relative flex-1 max-w-xl max-sm:min-w-0">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           value={search}
@@ -42,7 +42,7 @@ export function TopBar({ search, onSearch, onQuickCreate, dark, onToggleDark, on
         />
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-sm:gap-1">
         <Button variant="ghost" size="icon" onClick={onToggleDark} aria-label="Toggle theme">
           {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>

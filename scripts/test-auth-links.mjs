@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import { parseAuthLink, isUsableAuthLink } from "../src/lib/auth-links.ts";
+const origin = "https://example.invalid";
+const check = (path, type, expected) => assert.equal(isUsableAuthLink(parseAuthLink(origin + path), type), expected, path);
+check("/verify-email#token_hash=fixture&type=signup", "signup", true);
+check("/reset-password#token_hash=fixture&type=recovery", "recovery", true);
+check("/reset-password?token_hash=fixture&type=recovery", "recovery", true);
+check("/reset-password#access_token=legacy&type=recovery", "recovery", true);
+check("/verify-email#access_token=legacy&type=signup", "signup", true);
+check("/reset-password", "recovery", false);
+check("/reset-password#token_hash=fixture&type=signup", "recovery", false);
+check("/verify-email#token_hash=fixture&type=recovery", "signup", false);
+check("/reset-password#token_hash=fixture&type=recovery&error_code=otp_expired", "recovery", false);
+check("/app#token_hash=fixture&type=recovery", "recovery", false);
+assert.equal(isUsableAuthLink(null, "recovery"), false);
+console.log("Auth callback link regression tests passed.");

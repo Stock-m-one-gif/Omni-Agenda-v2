@@ -34,12 +34,16 @@ export const Route = createFileRoute("/pricing")({
 });
 
 function PricingPage() {
-  const [cycle, setCycle] = useState<BillingCycle>("monthly");
+  const [selectedCycle, setCycle] = useState<BillingCycle | null>(null);
+  const [selectedSeats, setSelectedSeats] = useState<number | null>(null);
   const [pending, setPending] = useState<Plan | null>(null);
   const navigate = useNavigate();
   const startCheckout = useServerFn(changePlan);
   const toggleCancel = useServerFn(setCancelAtPeriodEnd);
   const { plan: currentPlan, subscription, isTrialing, refetch } = useSubscription();
+
+  const cycle = selectedCycle ?? subscription?.billing_cycle ?? "monthly";
+  const businessSeats = selectedSeats ?? (currentPlan === "business" ? subscription?.seats ?? 1 : 1);
 
   /** Sends a signed-in user to hosted checkout; others sign in first. */
   const handleUpgrade = async (id: Exclude<Plan, "free">) => {
@@ -51,7 +55,7 @@ function PricingPage() {
         return;
       }
       const res = await startCheckout({
-        data: { plan: id, cycle, origin: window.location.origin },
+        data: { plan: id, cycle, origin: window.location.origin, seats: id === "business" ? businessSeats : 1 },
       });
       if (res.ok && res.url) {
         window.location.href = res.url;
@@ -65,7 +69,11 @@ function PricingPage() {
       toast.info(
         res.code === "PROVIDER_NOT_CONFIGURED"
           ? "Online payments are not switched on yet. You can start the free 7-day trial from your profile."
-          : "Checkout is unavailable right now. Please try again in a moment.",
+          : res.code === "SEATS_IN_USE"
+            ? "Remove active or pending memberships before reducing your paid seat count."
+            : res.code === "PORTAL_NOT_CONFIGURED"
+            ? "Subscription management is not configured yet. Contact support."
+            : "Checkout is unavailable right now. Please try again in a moment.",
       );
     } catch {
       toast.error("Checkout could not be started. Please try again.");
@@ -161,6 +169,19 @@ function PricingPage() {
                   <span className="text-sm text-muted-foreground">{price.suffix}</span>
                 </div>
                 {price.note && <p className="text-xs text-success mt-1">{price.note}</p>}
+                {id === "business" && (
+                  <div className="mt-4 space-y-1">
+                    <label htmlFor="business-seats" className="text-sm font-medium">Number of seats (including you)</label>
+                    <select id="business-seats" value={businessSeats} onChange={(e) => setSelectedSeats(Number(e.target.value))}
+                      className="w-full rounded-md border bg-background px-3 py-2 text-sm" disabled={pending !== null}>
+                      {Array.from({ length: PLANS.business.limits.maxTeamMembers }, (_, index) => index + 1).map((n) => (
+                        <option key={n} value={n}>{n} {n === 1 ? "seat" : "seats"}</option>
+                      ))}
+                    </select>
+                    <p className="text-sm font-medium">{formatPrice(price.amount * businessSeats)} / {cycle === "monthly" ? "month" : "year"} total</p>
+                    <p className="text-xs text-muted-foreground">Review taxes and any prorated charges securely with Stripe before confirming. Invitations reserve paid seats.</p>
+                  </div>
+                )}
                 <ul className="mt-5 space-y-2 flex-1">
                   {plan.highlights.map((h) => (
                     <li key={h} className="flex items-start gap-2 text-sm">
@@ -172,8 +193,9 @@ function PricingPage() {
                 {(() => {
                   const isCurrent = id === currentPlan;
                   const isDowngrade = planRank(id) < planRank(currentPlan);
+                  const canChangeSeats = isCurrent && id === "business" && (businessSeats !== subscription?.seats || cycle !== subscription?.billing_cycle);
                   const label = isCurrent
-                    ? "Your current plan"
+                    ? canChangeSeats ? "Review seat or billing change" : "Your current plan"
                     : id === "free"
                       ? "Switch to Free"
                       : isDowngrade
@@ -184,7 +206,7 @@ function PricingPage() {
                       <Button
                         className={cn("mt-6 w-full", featured && !isCurrent && "bg-gradient-primary text-primary-foreground")}
                         variant={isCurrent ? "secondary" : featured ? "default" : "outline"}
-                        disabled={isCurrent || pending !== null}
+                        disabled={(isCurrent && !canChangeSeats) || pending !== null}
                         onClick={() =>
                           id === "free"
                             ? handleDowngradeToFree()

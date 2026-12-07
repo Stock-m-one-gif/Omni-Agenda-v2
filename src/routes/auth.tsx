@@ -2,6 +2,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { MIN_NEW_PASSWORD_LENGTH, RECOVERY_SENT, VERIFICATION_SENT } from "@/lib/auth-links";
 import { logActivity } from "@/lib/activity-log";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot" | "verify">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -36,7 +37,7 @@ function AuthPage() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      if (data.user) navigate({ to: "/app", replace: true });
+      if (data.user?.email_confirmed_at) navigate({ to: "/app", replace: true });
     });
   }, [navigate]);
 
@@ -47,63 +48,96 @@ function AuthPage() {
     setLoading(true);
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       if (mode === "forgot") {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
           redirectTo: `${window.location.origin}/reset-password`,
         });
 
         if (error) throw error;
 
-        setMessage("Password recovery email sent. Check your inbox.");
+        setMessage(RECOVERY_SENT);
         return;
       }
 
+      if (mode === "verify") {
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: normalizedEmail,
+          options: { emailRedirectTo: `${window.location.origin}/verify-email` },
+        });
+        if (error) throw error;
+        setMessage(VERIFICATION_SENT);
+        return;
+      }
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
-          email,
+        if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+          setError(`Use at least ${MIN_NEW_PASSWORD_LENGTH} characters.`);
+          return;
+        }
+        const { data, error } = await supabase.auth.signUp({
+          email: normalizedEmail,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/app`,
-            data: { display_name: displayName || email.split("@")[0] },
+            emailRedirectTo: `${window.location.origin}/verify-email`,
+            data: { display_name: displayName.trim() || normalizedEmail.split("@")[0] },
           },
         });
-
-        if (error) throw error;
-
-        await logActivity({
-          action: "created",
-          category: "auth",
-          title: "Account created",
-          description: email,
-        });
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-        if (error) throw error;
-
-        await logActivity({
-          action: "login",
-          category: "auth",
-          title: "Signed in",
-          description: email,
-        });
+        if (error) {
+          // Avoid disclosing whether a submitted address is registered.
+          if (error.code !== "user_already_exists" && error.code !== "email_exists") throw error;
+        }
+        // Hosted Auth must enforce Confirm email. If it is accidentally disabled,
+        // do not pretend that email ownership was proved by this registration.
+        if (data.session) await supabase.auth.signOut({ scope: "local" });
+        setPassword("");
+        setMode("verify");
+        setMessage(VERIFICATION_SENT);
+        return;
       }
-
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      });
+      if (error) {
+        if (error.code === "email_not_confirmed") {
+          setMode("verify");
+          setPassword("");
+          setMessage(VERIFICATION_SENT);
+          return;
+        }
+        throw error;
+      }
+      if (!data.user?.email_confirmed_at) {
+        await supabase.auth.signOut({ scope: "local" });
+        setMode("verify");
+        setPassword("");
+        setMessage(VERIFICATION_SENT);
+        return;
+      }
+      // Activity logging must never prevent a valid login.
+      void logActivity({
+        action: "login",
+        category: "auth",
+        title: "Signed in",
+        description: normalizedEmail,
+      }).catch(() => {});
       navigate({ to: "/app", replace: true });
     } catch (err: any) {
-      setError(err.message ?? "Something went wrong");
+      setError(err.code === "over_email_send_rate_limit" || err.status === 429
+        ? "Too many requests. Please wait before trying again."
+        : mode === "signin" ? "Unable to sign in. Check your email and password."
+        : "Unable to complete this request. Please try again later.");
     } finally {
       setLoading(false);
     }
   };
 
-  const changeMode = (nextMode: "signin" | "signup" | "forgot") => {
+  const changeMode = (nextMode: "signin" | "signup" | "forgot" | "verify") => {
     setMode(nextMode);
     setError(null);
     setMessage(null);
+    setPassword("");
   };
 
   return (
@@ -124,7 +158,7 @@ function AuthPage() {
             ? "Welcome back"
             : mode === "signup"
               ? "Create your account"
-              : "Reset your password"}
+              : mode === "verify" ? "Verify your email" : "Reset your password"}
         </h2>
 
         <p className="text-sm text-muted-foreground mb-6">
@@ -132,7 +166,7 @@ function AuthPage() {
             ? "Sign in to access your agendas."
             : mode === "signup"
               ? "Start organizing your calendars in seconds."
-              : "Enter your email and we'll send you a password recovery link."}
+              : mode === "verify" ? "Confirm your email address or request a new confirmation link." : "Enter your email and we'll send you a password recovery link."}
         </p>
 
         <form onSubmit={submit} className="space-y-4">
@@ -153,6 +187,7 @@ function AuthPage() {
             <Input
               id="email"
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -160,14 +195,15 @@ function AuthPage() {
             />
           </div>
 
-          {mode !== "forgot" && (
+          {(mode === "signup" || mode === "signin") && (
             <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
                 type="password"
                 required
-                minLength={6}
+                minLength={mode === "signup" ? MIN_NEW_PASSWORD_LENGTH : undefined}
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -184,17 +220,18 @@ function AuthPage() {
               >
                 Forgot password?
               </button>
+              <button type="button" onClick={() => changeMode("verify")} className="ml-3 text-sm text-primary hover:underline">Resend verification</button>
             </div>
           )}
 
           {error && (
-            <div className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
+            <div role="alert" className="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
               {error}
             </div>
           )}
 
           {message && (
-            <div className="text-sm text-green-700 bg-green-500/10 border border-green-500/20 rounded-md px-3 py-2">
+            <div role="status" className="text-sm text-green-700 bg-green-500/10 border border-green-500/20 rounded-md px-3 py-2">
               {message}
             </div>
           )}
@@ -211,7 +248,7 @@ function AuthPage() {
             ) : mode === "signup" ? (
               "Create account"
             ) : (
-              "Send recovery email"
+              mode === "verify" ? "Resend confirmation email" : "Send recovery email"
             )}
           </Button>
         </form>

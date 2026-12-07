@@ -151,7 +151,7 @@ export function TeamsPanel({ organizationId }: { organizationId: string }) {
                               role: String(f.get("role")) as TeamRole,
                             },
                           });
-                          if (!res?.ok) return toast.error("Could not add this member.");
+                          if (!res?.ok) return toast.error(res?.error === "INVITE_TO_ORGANIZATION_FIRST" ? "Invite this person from Members first, then add them to the team." : "Could not add this member.");
                           toast.success("Member added — they keep their own account");
                           setInviteTeam(null);
                           refresh();

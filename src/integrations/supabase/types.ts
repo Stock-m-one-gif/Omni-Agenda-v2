@@ -264,22 +264,26 @@ export type Database = {
       }
       billing_webhook_events: {
         Row: {
+          attempt_count: number
           created_at: string
           error: string | null
           event_id: string
           event_type: string
           id: string
+          locked_at: string | null
           payload: Json | null
           processed_at: string | null
           provider: string
           status: string
         }
         Insert: {
+          attempt_count?: number
           created_at?: string
           error?: string | null
           event_id: string
           event_type: string
           id?: string
+          locked_at?: string | null
           payload?: Json | null
           processed_at?: string | null
           provider: string
@@ -291,6 +295,7 @@ export type Database = {
           event_id?: string
           event_type?: string
           id?: string
+          locked_at?: string | null
           payload?: Json | null
           processed_at?: string | null
           provider?: string
@@ -871,6 +876,7 @@ export type Database = {
           ended_at: string | null
           id: string
           plan: Database["public"]["Enums"]["app_plan"]
+          past_due_since: string | null
           provider: string | null
           provider_customer_id: string | null
           provider_subscription_id: string | null
@@ -892,6 +898,7 @@ export type Database = {
           ended_at?: string | null
           id?: string
           plan?: Database["public"]["Enums"]["app_plan"]
+          past_due_since?: string | null
           provider?: string | null
           provider_customer_id?: string | null
           provider_subscription_id?: string | null
@@ -913,6 +920,7 @@ export type Database = {
           ended_at?: string | null
           id?: string
           plan?: Database["public"]["Enums"]["app_plan"]
+          past_due_since?: string | null
           provider?: string | null
           provider_customer_id?: string | null
           provider_subscription_id?: string | null
@@ -1148,6 +1156,22 @@ export type Database = {
         Returns: boolean
       }
       claim_org_invitations: { Args: never; Returns: number }
+      billing_seat_capacity: {
+        Args: { _owner: string }
+        Returns: { plan: string; seat_limit: number | null }[]
+      }
+      billing_seat_usage: {
+        Args: { _owner: string; _exclude?: string | null }
+        Returns: number
+      }
+      org_seat_usage: {
+        Args: { _org: string }
+        Returns: Json
+      }
+      claim_billing_webhook_event: {
+        Args: { _event_id: string; _event_type: string; _payload: Json; _provider: string }
+        Returns: boolean
+      }
       current_plan: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_plan"]

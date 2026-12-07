@@ -1,0 +1,142 @@
+name: Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - fix/billing-security-launch-audit
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: TypeScript and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript check
+        run: pnpm exec tsc --noEmit
+
+      - name: Billing provider regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:billing
+
+      - name: Paid seat migration regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:seats
+
+      - name: Organization security regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:org-security
+
+      - name: Auth callback regression tests
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm test:auth-links
+
+      - name: Staging deployment isolation guards
+        run: node scripts/test-staging-worker.mjs
+
+      - name: Production build
+        if: ${{ always() && steps.dependencies.outcome == 'success' }}
+        run: pnpm build
+
+      - name: Isolated staging build (fixture only)
+        env:
+          OMNIAGENDA_STAGE: '1'
+          VITE_SUPABASE_URL: https://abcdefghijklmnopqrst.supabase.co
+          VITE_SUPABASE_PROJECT_ID: abcdefghijklmnopqrst
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+        run: |
+          pnpm build
+          node scripts/test-staging-worker.mjs --built
+
+  browser-smoke:
+    name: Isolated Chromium smoke
+    # Playwright 1.51 supports Ubuntu 24.04, not the rolling 26.04 runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium webkit
+      - name: Sign-up, confirmation, recovery, agenda, event and profile
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54329
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_smoke_test
+          SUPABASE_URL: http://127.0.0.1:54329
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_smoke_test
+          BILLING_PROVIDER: none
+        run: |
+          pnpm dev --port 3100 --strictPort > /tmp/omni-vite.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; tail -80 /tmp/omni-vite.log' EXIT
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3100/ > /dev/null; then break; fi
+            sleep 1
+          done
+          python scripts/test-browser-smoke.py
+          MOBILE_BROWSER=webkit python scripts/test-mobile-layout.py
+
+
+  real-auth-mailpit:
+    name: Local Supabase Auth and captured email
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.108.0
+      - run: pnpm install --frozen-lockfile
+      - name: Start disposable Supabase (no hosted credentials)
+        run: |
+          supabase start -x realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase status -o json > /tmp/omni-supabase-status.json
+      - name: Verify real Auth email templates and recovery
+        run: node scripts/test-auth-mailpit.mjs /tmp/omni-supabase-status.json
+      - name: Stop disposable database
+        if: always()
+        run: supabase stop --no-backup

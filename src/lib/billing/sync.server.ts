@@ -81,6 +81,7 @@ export const notifyBilling = async (
 
 export interface SubscriptionPatch {
   plan?: Plan;
+  seats?: number;
   status?: SubscriptionStatus;
   billing_cycle?: BillingCycle | null;
   provider?: string;

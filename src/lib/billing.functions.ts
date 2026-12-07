@@ -7,18 +7,19 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import type { BillingCycle, Plan } from "@/lib/plans";
+import { PLANS, type BillingCycle, type Plan } from "@/lib/plans";
 
 const checkoutInput = z.object({
   plan: z.enum(["pro", "business"]),
   cycle: z.enum(["monthly", "yearly"]),
   origin: z.string().url().max(300),
+  seats: z.number().int().min(1).max(PLANS.business.limits.maxTeamMembers).default(1),
 });
 
 /** Starts a hosted checkout for the signed-in user. */
 export const createCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => checkoutInput.parse(d))
+  .validator((d: unknown) => checkoutInput.parse(d))
   .handler(async ({ data, context }) => {
     const { getBillingProvider, BillingError } = await import("@/lib/billing/provider.server");
     const provider = getBillingProvider();
@@ -26,21 +27,32 @@ export const createCheckout = createServerFn({ method: "POST" })
       return { ok: false as const, code: "PROVIDER_NOT_CONFIGURED", url: null };
     }
 
-    const { data: sub } = await context.supabase
+    const { data: sub, error: subError } = await context.supabase
       .from("subscriptions")
-      .select("provider_customer_id")
+      .select("provider_customer_id, provider_subscription_id")
       .eq("user_id", context.userId)
       .maybeSingle();
 
+    if (subError) return { ok: false as const, code: "STORAGE_ERROR", url: null };
+    if (sub?.provider_subscription_id) return { ok: false as const, code: "EXISTING_SUBSCRIPTION", url: null };
+
     try {
+      const { getRequest } = await import("@tanstack/react-start/server");
+      const origin = new URL(process.env.APP_ORIGIN ?? getRequest().url).origin;
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: used, error: usageError } = await supabaseAdmin.rpc("billing_seat_usage", { _owner: context.userId });
+      if (usageError || used === null) throw new BillingError("STORAGE_ERROR", "Seat usage unavailable.");
+      if ((data.plan === "business" ? data.seats : 1) < used)
+        throw new BillingError("SEATS_IN_USE", "Remove unused memberships before reducing seats.");
       const { url } = await provider.createCheckout({
         userId: context.userId,
         email: (context.claims as { email?: string } | null)?.email ?? null,
         plan: data.plan as Exclude<Plan, "free">,
         cycle: data.cycle as BillingCycle,
+        seats: data.seats,
         customerId: (sub as { provider_customer_id?: string | null } | null)?.provider_customer_id ?? null,
-        successUrl: `${data.origin}/profile?billing=success`,
-        cancelUrl: `${data.origin}/pricing?billing=canceled`,
+        successUrl: `${origin}/profile?billing=success`,
+        cancelUrl: `${origin}/pricing?billing=canceled`,
       });
       return { ok: true as const, code: null, url };
     } catch (e) {
@@ -53,7 +65,7 @@ export const createCheckout = createServerFn({ method: "POST" })
 /** Schedules or cancels the end-of-period cancellation. */
 export const setCancelAtPeriodEnd = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ cancel: z.boolean() }).parse(d))
+  .validator((d: unknown) => z.object({ cancel: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: sub } = await context.supabase
       .from("subscriptions")
@@ -71,6 +83,8 @@ export const setCancelAtPeriodEnd = createServerFn({ method: "POST" })
     const { getBillingProvider } = await import("@/lib/billing/provider.server");
     const provider = getBillingProvider();
 
+    if (row.provider_subscription_id && !provider.configured)
+      return { ok: false as const, code: "PROVIDER_NOT_CONFIGURED" };
     if (provider.configured && row.provider_subscription_id) {
       try {
         if (data.cancel) await provider.cancel(row.provider_subscription_id, true);
@@ -137,7 +151,7 @@ const FEATURE_KEYS = [
  */
 export const checkFeature = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ feature: z.enum(FEATURE_KEYS) }).parse(d))
+  .validator((d: unknown) => z.object({ feature: z.enum(FEATURE_KEYS) }).parse(d))
   .handler(async ({ data, context }) => {
     const { getPlan, isPlatformOwner } = await import("@/lib/entitlements.server");
     const { hasFeatureAccess, upgradeMessage } = await import("@/lib/entitlements");
@@ -162,15 +176,16 @@ export const checkFeature = createServerFn({ method: "POST" })
  */
 export const changePlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       plan: z.enum(["pro", "business"]),
       cycle: z.enum(["monthly", "yearly"]),
       origin: z.string().url().max(300),
+      seats: z.number().int().min(1).max(PLANS.business.limits.maxTeamMembers).default(1),
     }).parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { data: sub } = await context.supabase
+    const { data: sub, error: subError } = await context.supabase
       .from("subscriptions")
       .select("plan, status, provider_subscription_id, provider_customer_id")
       .eq("user_id", context.userId)
@@ -186,28 +201,37 @@ export const changePlan = createServerFn({ method: "POST" })
     const provider = getBillingProvider();
     if (!provider.configured) return { ok: false as const, code: "PROVIDER_NOT_CONFIGURED", url: null };
 
+    if (subError) return { ok: false as const, code: "STORAGE_ERROR", url: null };
     try {
+      const { getRequest } = await import("@tanstack/react-start/server");
+      const origin = new URL(process.env.APP_ORIGIN ?? getRequest().url).origin;
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: used, error: usageError } = await supabaseAdmin.rpc("billing_seat_usage", { _owner: context.userId });
+      if (usageError || used === null) throw new BillingError("STORAGE_ERROR", "Seat usage unavailable.");
+      if ((data.plan === "business" ? data.seats : 1) < used)
+        throw new BillingError("SEATS_IN_USE", "Remove unused memberships before reducing seats.");
       // No live subscription yet → a normal checkout starts one.
-      if (!row || row.plan === "free" || !row.provider_subscription_id) {
+      if (!row?.provider_subscription_id) {
         const { url } = await provider.createCheckout({
           userId: context.userId,
           email: (context.claims as { email?: string } | null)?.email ?? null,
           plan: data.plan as Exclude<Plan, "free">,
           cycle: data.cycle as BillingCycle,
+          seats: data.seats,
           customerId: row?.provider_customer_id ?? null,
-          successUrl: `${data.origin}/profile?billing=success`,
-          cancelUrl: `${data.origin}/pricing?billing=canceled`,
+          successUrl: `${origin}/profile?billing=success`,
+          cancelUrl: `${origin}/pricing?billing=canceled`,
         });
         return { ok: true as const, code: null, url };
       }
 
-      // Existing subscription → switch price in place; the webhook confirms it.
-      await provider.changePlan(
-        row.provider_subscription_id,
-        data.plan as Exclude<Plan, "free">,
-        data.cycle as BillingCycle,
+      // Existing subscription → Stripe displays the price and requires confirmation.
+      if (!row.provider_customer_id) throw new BillingError("PROVIDER_ERROR", "Missing customer.");
+      const { url } = await provider.changePlan(
+        row.provider_subscription_id, row.provider_customer_id, data.plan, data.cycle, data.seats,
+        `${origin}/profile?billing=success`,
       );
-      return { ok: true as const, code: null, url: null };
+      return { ok: true as const, code: null, url };
     } catch (e) {
       console.error("[billing] change plan failed", e);
       return { ok: false as const, code: e instanceof BillingError ? e.code : "PROVIDER_ERROR", url: null };

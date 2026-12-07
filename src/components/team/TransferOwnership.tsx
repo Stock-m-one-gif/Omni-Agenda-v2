@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export interface TransferTarget {
   member_id: string;
@@ -35,6 +35,9 @@ export interface TransferPreview {
 }
 
 const REASONS: Record<string, string> = {
+  TARGET_BUSINESS_REQUIRED: "The new owner must have an active Business subscription.",
+  PLAN_LIMIT_SEATS: "The new owner needs enough prepaid seats for this organization.",
+  NOT_AUTHORIZED: "Only the current owner can transfer this organization.",
   NOT_FOUND: "This member no longer exists.",
   TARGET_NOT_REGISTERED: "This person has not accepted their invitation yet.",
   TARGET_NOT_ACTIVE: "This member is not active in the organization.",
@@ -169,25 +172,10 @@ export function TransferOwnership({
                         </li>
                       </ul>
 
-                      {/* La conséquence que personne n'anticipe. */}
-                      {!preview.target_has_business ? (
-                        <div className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3">
-                          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-                          <span className="text-xs">
-                            <strong>Billing follows ownership.</strong> This organization is on{" "}
-                            <strong>{preview.current_plan}</strong> through your subscription.{" "}
-                            {preview.target_email} does not have a Business subscription, so the
-                            organization will fall back to <strong>1 seat</strong> until they
-                            subscribe. Your own subscription is not transferred or cancelled.
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="block text-xs">
-                          Billing follows ownership. {preview.target_email} already has a Business
-                          subscription, so seats are unaffected. Your own subscription is not
-                          transferred or cancelled.
-                        </span>
-                      )}
+                      <span className="block text-xs">
+                        Billing follows ownership. The new owner has enough prepaid seats.
+                        Your own subscription, payment method and invoices are not transferred or cancelled.
+                      </span>
 
                       <div className="space-y-1.5">
                         <Label htmlFor="transfer-confirm">

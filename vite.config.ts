@@ -5,8 +5,16 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { stagingWorkerConfig } from "./scripts/staging-worker.config.mjs";
+
+// Nitro accepts the full Wrangler options at runtime; Lovable's public type exposes
+// only nodeCompat/deployConfig, so use a typed intermediate instead of an inline literal.
+const stagingNitro = process.env.OMNIAGENDA_STAGE === "1"
+  ? { preset: "cloudflare-module", cloudflare: { deployConfig: true, wrangler: stagingWorkerConfig(process.env) } }
+  : undefined;
 
 export default defineConfig({
+  ...(stagingNitro ? { nitro: stagingNitro } : {}),
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
