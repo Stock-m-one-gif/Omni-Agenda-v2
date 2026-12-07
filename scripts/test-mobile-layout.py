@@ -24,6 +24,30 @@ def check_inside(locator, width):
 def check_no_overlap(a, b):
     assert a["x"] + a["width"] <= b["x"] + 1 or b["x"] + b["width"] <= a["x"] + 1 or a["y"] + a["height"] <= b["y"] + 1 or b["y"] + b["height"] <= a["y"] + 1, (a, b)
 
+def check_date_range(page, width, mobile=True):
+    start = page.get_by_label("Start date", exact=True)
+    end = page.get_by_label("End date", exact=True)
+    expect(start).to_be_visible()
+    expect(end).to_be_visible()
+    a, b = check_inside(start, width), check_inside(end, width)
+    row = bounds(start.locator(".."))
+    card = bounds(page.locator("main section").first)
+    for box in (a, b):
+        assert box["x"] >= row["x"] - 1 and box["x"] + box["width"] <= row["x"] + row["width"] + 1, (box, row)
+        assert box["x"] >= card["x"] and box["x"] + box["width"] <= card["x"] + card["width"], (box, card)
+    check_no_overlap(a, b)
+    if mobile:
+        assert abs(a["x"] - b["x"]) <= 1 and abs(a["width"] - row["width"]) <= 1 and abs(b["width"] - row["width"]) <= 1, (a, b, row)
+        assert a["y"] + a["height"] + 4 <= b["y"], (a, b)
+    else:
+        assert abs(a["y"] - b["y"]) <= 1 and a["x"] + a["width"] < b["x"], (a, b)
+    start.fill("2026-12-01")
+    end.fill("2026-12-31")
+    expect(start).to_have_value("2026-12-01")
+    expect(end).to_have_value("2026-12-31")
+    expect(page.get_by_role("button", name="Custom", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Reset all").click()
+
 def main():
     fixture.USER["email_confirmed_at"] = fixture.NOW
     fixture.AUTH["password"] = "Smoke-only-2026!"
@@ -35,8 +59,11 @@ def main():
             options = {"headless": True}
             if os.getenv("CHROMIUM_PATH"):
                 options["executable_path"] = os.environ["CHROMIUM_PATH"]
-            browser = p.chromium.launch(**options)
-            context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=3, timezone_id="UTC")
+            engine = os.getenv("MOBILE_BROWSER", "chromium")
+            if engine == "webkit":
+                options.pop("executable_path", None)
+            browser = getattr(p, engine).launch(**options)
+            context = browser.new_context(locale="fr-FR", viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=3, timezone_id="UTC")
             context.route("**/*", lambda route: route.continue_() if route.request.url.startswith((fixture.APP+"/", fixture.BACKEND+"/")) else route.abort())
             context.add_init_script("localStorage.setItem('omni_agenda_notif_prompted','1')")
             page = context.new_page()
@@ -49,6 +76,11 @@ def main():
             expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible(timeout=60000)
             for width, height in [(320, 568), (375, 667), (390, 844), (430, 932)]:
                 page.set_viewport_size({"width": width, "height": height})
+                if engine == "webkit":
+                    page.goto(fixture.APP + "/analytics")
+                    check_date_range(page, width)
+                    print(f"PASS WebKit date range {width}x{height}", flush=True)
+                    continue
                 page.goto(fixture.APP + "/app")
                 overview = page.get_by_role("heading", name="Overview", exact=True)
                 expect(overview).to_be_visible(timeout=60000)
@@ -90,6 +122,7 @@ def main():
                 title=header.get_by_text("Analytics & Reports",exact=True)
                 export=header.get_by_role("button",name="Export",exact=True)
                 expect(export).to_be_visible(timeout=60000)
+                check_date_range(page, width)
                 check_no_overlap(check_inside(title,width),check_inside(export,width))
                 # Check actual rendered text, not just its potentially clipped parent box.
                 text_box=title.evaluate("(el) => { const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};}")
@@ -117,6 +150,7 @@ def main():
             expect(page.get_by_role("tablist").last.get_by_role("tab",name="Month")).to_be_visible()
             page.goto(fixture.APP + "/analytics")
             header=page.locator("header")
+            check_date_range(page, 1440, mobile=False)
             for label in ("CSV","Excel","PDF Report"):
                 expect(header.get_by_role("button",name=label,exact=True)).to_be_visible()
             expect(header.get_by_role("button",name="Export",exact=True)).to_have_count(0)

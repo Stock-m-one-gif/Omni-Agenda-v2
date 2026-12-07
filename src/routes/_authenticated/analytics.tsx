@@ -636,24 +636,26 @@ function AnalyticsPage() {
                   ),
                 )}
               </div>
-              <div className="flex gap-2 mt-2 max-sm:grid max-sm:grid-cols-2">
+              <div className="flex gap-2 mt-2 max-sm:flex-col max-sm:min-w-0">
                 <Input
                   type="date"
+                  aria-label="Start date"
                   value={from}
                   onChange={(e) => {
                     setFrom(e.target.value);
                     setQuick("custom");
                   }}
-                  className="h-9 max-sm:min-w-0"
+                  className="h-9 max-sm:block max-sm:min-w-0 max-sm:w-full max-sm:max-w-full max-sm:appearance-none"
                 />
                 <Input
                   type="date"
+                  aria-label="End date"
                   value={to}
                   onChange={(e) => {
                     setTo(e.target.value);
                     setQuick("custom");
                   }}
-                  className="h-9 max-sm:min-w-0"
+                  className="h-9 max-sm:block max-sm:min-w-0 max-sm:w-full max-sm:max-w-full max-sm:appearance-none"
                 />
               </div>
             </div>

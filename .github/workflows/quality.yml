@@ -94,7 +94,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: |
           python -m pip install playwright==1.51.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
       - name: Sign-up, confirmation, recovery, agenda, event and profile
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:54329
@@ -111,6 +111,7 @@ jobs:
             sleep 1
           done
           python scripts/test-browser-smoke.py
+          MOBILE_BROWSER=webkit python scripts/test-mobile-layout.py
 
 
   real-auth-mailpit:
