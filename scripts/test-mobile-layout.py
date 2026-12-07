@@ -95,7 +95,7 @@ def main():
                 text_box=title.evaluate("(el) => { const r=document.createRange();r.selectNodeContents(el);const b=r.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height};}")
                 check_no_overlap(text_box,bounds(export))
                 assert text_box["x"]+text_box["width"] <= width
-                assert page.evaluate("document.documentElement.scrollWidth") <= width+1
+                assert page.evaluate("document.documentElement.scrollWidth") <= width+1, page.evaluate("""(width) => [...document.querySelectorAll('body *')].map(e => ({tag:e.tagName,cls:e.getAttribute('class'),right:e.getBoundingClientRect().right})).filter(e=>e.right>width+1).slice(0,20)""",width)
                 for label in ("CSV","Excel","PDF Report"):
                     expect(header.get_by_role("button",name=label,exact=True)).to_have_count(0)
                 export.click()

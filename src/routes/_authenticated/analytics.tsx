@@ -605,8 +605,8 @@ function AnalyticsPage() {
             </button>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-4">
-            <div className="lg:col-span-2 space-y-2">
+          <div className="grid gap-4 lg:grid-cols-4 max-sm:grid-cols-1">
+            <div className="lg:col-span-2 space-y-2 max-sm:min-w-0">
               <Label>Date range</Label>
               <div className="flex flex-wrap gap-2">
                 {(["today", "week", "month", "quarter", "year", "custom"] as QuickRange[]).map(
@@ -636,7 +636,7 @@ function AnalyticsPage() {
                   ),
                 )}
               </div>
-              <div className="flex gap-2 mt-2">
+              <div className="flex gap-2 mt-2 max-sm:grid max-sm:grid-cols-2">
                 <Input
                   type="date"
                   value={from}
@@ -644,7 +644,7 @@ function AnalyticsPage() {
                     setFrom(e.target.value);
                     setQuick("custom");
                   }}
-                  className="h-9"
+                  className="h-9 max-sm:min-w-0"
                 />
                 <Input
                   type="date"
@@ -653,7 +653,7 @@ function AnalyticsPage() {
                     setTo(e.target.value);
                     setQuick("custom");
                   }}
-                  className="h-9"
+                  className="h-9 max-sm:min-w-0"
                 />
               </div>
             </div>
