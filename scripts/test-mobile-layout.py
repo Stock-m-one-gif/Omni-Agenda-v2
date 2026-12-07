@@ -73,7 +73,7 @@ def main():
                 # Overview controls and five metric icons remain inside their cards.
                 ranges = page.get_by_role("tablist").first
                 check_no_overlap(check_inside(overview,width), check_inside(ranges,width))
-                check_inside(page.get_by_role("link",name="Analytics & Reports").locator("svg"),width)
+                check_inside(page.get_by_role("main").get_by_role("link",name="Analytics & Reports").locator("svg"),width)
                 for label in ("Revenues","Expenses","Net balance","Upcoming","Overdue"):
                     card = page.locator("main").get_by_text(label,exact=True).first.locator("../..")
                     icon = card.locator("svg").first
