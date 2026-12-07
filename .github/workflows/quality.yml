@@ -57,9 +57,22 @@ jobs:
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: pnpm test:auth-links
 
+      - name: Staging deployment isolation guards
+        run: node scripts/test-staging-worker.mjs
+
       - name: Production build
         if: ${{ always() && steps.dependencies.outcome == 'success' }}
         run: pnpm build
+
+      - name: Isolated staging build (fixture only)
+        env:
+          OMNIAGENDA_STAGE: '1'
+          VITE_SUPABASE_URL: https://abcdefghijklmnopqrst.supabase.co
+          VITE_SUPABASE_PROJECT_ID: abcdefghijklmnopqrst
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_test_fixture
+        run: |
+          pnpm build
+          node scripts/test-staging-worker.mjs --built
 
   browser-smoke:
     name: Isolated Chromium smoke

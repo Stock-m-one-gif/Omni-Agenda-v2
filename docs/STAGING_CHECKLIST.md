@@ -10,6 +10,21 @@ Do not merge or deploy the draft launch-audit branch until staging is verified. 
 ## Real local email capture
 - With CLI 2.108.0 and Docker, start a local stack and run `supabase status -o json > /tmp/omni-supabase-status.json`, then `node scripts/test-auth-mailpit.mjs /tmp/omni-supabase-status.json`. Only loopback is accepted; no hosted credentials. Mailpit captures the real Auth emails locally; no messages leave the runner. CI runs this test with the full SQL migration chain. It does not prove delivery through a hosted SMTP provider.
 
+## Cloudflare Worker isolation
+The existing `eclipsemeta.com` domain remains on the production Worker. Start with the separate `omniagenda-staging` Worker, whose proposed URL is `https://omniagenda-staging.omniagenda.workers.dev` (not live until deployed). This staging URL is public unless access protection is configured; use only test accounts and data.
+
+After provisioning a separate Supabase project and applying its migrations, build from a clean checkout with these environment variables (publishable key only):
+
+```sh
+OMNIAGENDA_STAGE=1 \
+  VITE_SUPABASE_URL=https://<staging-project>.supabase.co \
+  VITE_SUPABASE_PROJECT_ID=<staging-project> \
+  VITE_SUPABASE_PUBLISHABLE_KEY=<staging-publishable-key> \
+  pnpm build
+```
+
+The staging build rejects the production project reference or secret keys and generates `.output/server/wrangler.json` with the distinct Worker name, no custom domain routes, explicit staging Supabase runtime vars and billing disabled. Inspect the generated name, bindings and public assets before uploading the Worker and all static assets as one deployment. Do not reuse the production Worker or its secrets. Do not copy staging data or configure live billing for this test. Run `node scripts/test-staging-worker.mjs` for offline guard checks. A successful build is not deployment; verify the actual Worker and hosted Auth after deploying.
+
 ## Separate Supabase staging project
 1. Confirm the canonical staging origin; set Auth Site URL to that HTTPS origin. Add exact redirect URLs for `/verify-email`, `/reset-password`, `/app`, `/auth` on that origin. Do not wildcard unrelated hosts or change production.
 2. Enable email signup, mandatory email confirmation, and minimum password length of 8 or stronger. Never disable confirmation to work around delivery issues.
