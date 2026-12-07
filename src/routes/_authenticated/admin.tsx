@@ -1,3 +1,4 @@
+import { signOutWithPushCleanup } from "@/lib/web-push";
 import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -48,7 +49,7 @@ function AdminLayout() {
   const signOut = async () => {
     await qc.cancelQueries();
     qc.clear();
-    await supabase.auth.signOut();
+    await signOutWithPushCleanup();
     navigate({ to: "/auth", replace: true });
   };
 

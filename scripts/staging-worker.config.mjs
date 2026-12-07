@@ -1,13 +1,13 @@
 /** Staging is deliberately separate from the existing production Worker. */
 export const STAGING_WORKER = "omniagenda-staging";
 export const STAGING_ORIGIN = "https://omniagenda-staging.omniagenda.workers.dev";
-const PRODUCTION_REF = "cbpvhavpdjewwvvryxyw";
+const PRODUCTION_REFS = new Set(["cbpvhavpdjewwvvryxyw", "ttrmehebzythnexypppb"]);
 
 export function stagingWorkerConfig(env) {
   const url = env.VITE_SUPABASE_URL?.trim();
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
   const ref = url?.match(/^https:\/\/([a-z0-9]{20})\.supabase\.co\/?$/)?.[1];
-  if (!ref || ref === PRODUCTION_REF) {
+  if (!ref || PRODUCTION_REFS.has(ref)) {
     throw new Error("Staging build requires a distinct hosted Supabase project URL.");
   }
   if (!key?.startsWith("sb_publishable_") || key.length <= "sb_publishable_".length) {

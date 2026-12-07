@@ -1,3 +1,5 @@
+import { WebPushSettings } from "@/components/agenda/WebPushSettings";
+import { signOutWithPushCleanup } from "@/lib/web-push";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAgendaStore, useUserProfile } from "@/lib/agenda-store";
@@ -191,7 +193,7 @@ function ProfilePage() {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await signOutWithPushCleanup();
     navigate({ to: "/auth", replace: true });
   };
 
@@ -457,6 +459,7 @@ function ProfilePage() {
 
             {notifEnabled && (
               <>
+                <WebPushSettings />
                 {perm !== "granted" && perm !== "unsupported" && (
                   <div className="flex items-center justify-between rounded-lg border bg-primary/5 px-3 py-2">
                     <span className="text-xs">

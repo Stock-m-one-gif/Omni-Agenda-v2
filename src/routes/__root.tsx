@@ -93,6 +93,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/0a6f5229-eedc-4cb3-939c-861ff1ef193e/id-preview-0a1c3896--c9ec0307-938b-482c-9e62-88901997b1e8.lovable.app-1781982477972.png" },
     ],
     links: [
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/push-icon-192.png" },
       {
         rel: "stylesheet",
         href: appCss,

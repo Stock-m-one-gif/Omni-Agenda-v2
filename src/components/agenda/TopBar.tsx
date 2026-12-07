@@ -1,3 +1,4 @@
+import { signOutWithPushCleanup } from "@/lib/web-push";
 import { Search, Plus, Bell, DollarSign, TrendingDown, ArrowLeftRight, ShoppingBag, Calendar as CalIcon, Moon, Sun, User, LogOut, Settings, Menu } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ interface Props {
 export function TopBar({ search, onSearch, onQuickCreate, dark, onToggleDark, onOpenMobileSidebar }: Props) {
   const navigate = useNavigate();
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await signOutWithPushCleanup();
     navigate({ to: "/auth", replace: true });
   };
   return (

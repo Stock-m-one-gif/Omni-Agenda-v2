@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAgendaStore, useUserProfile } from "./agenda-store";
 import { parseLocalDate } from "./date-utils";
+import { webPushActive } from "./web-push";
 import type { AgendaEvent } from "./agenda-types";
 
 export type NotificationKind = "reminder" | "upcoming" | "overdue";
@@ -58,11 +59,11 @@ const showBrowserNotification = async (title: string, body?: string) => {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
-        await reg.showNotification(title, { body, icon: "/favicon.ico", badge: "/favicon.ico" });
+        await reg.showNotification(title, { body, icon: "/push-icon-192.png", badge: "/push-icon-192.png" });
         return;
       }
     }
-    new Notification(title, { body, icon: "/favicon.ico" });
+    new Notification(title, { body, icon: "/push-icon-192.png" });
   } catch {
     // ignore
   }
@@ -91,6 +92,8 @@ export const useNotifications = () => {
 
   const q = useQuery({
     queryKey: ["notifications"],
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
     queryFn: async (): Promise<AppNotification[]> => {
       const { data, error } = await supabase
         .from("notifications" as any)
@@ -223,7 +226,7 @@ export const useNotificationScheduler = () => {
         return;
       }
       if (!error) {
-        showBrowserNotification(title, body ?? undefined);
+        if (!webPushActive()) void showBrowserNotification(title, body ?? undefined);
         qc.invalidateQueries({ queryKey: ["notifications"] });
       }
     },

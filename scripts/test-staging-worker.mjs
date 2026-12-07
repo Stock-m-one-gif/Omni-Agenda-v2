@@ -18,6 +18,7 @@ assert.deepEqual(config.routes, []);
 assert.equal(config.vars.SUPABASE_URL, env.VITE_SUPABASE_URL);
 assert(!JSON.stringify(config).includes("never-copy-this-secret"));
 assert.throws(() => stagingWorkerConfig({ ...env, VITE_SUPABASE_URL: "https://cbpvhavpdjewwvvryxyw.supabase.co" }));
+assert.throws(() => stagingWorkerConfig({ ...env, VITE_SUPABASE_URL: "https://ttrmehebzythnexypppb.supabase.co", VITE_SUPABASE_PROJECT_ID: "ttrmehebzythnexypppb" }));
 assert.throws(() => stagingWorkerConfig({ ...env, VITE_SUPABASE_PUBLISHABLE_KEY: "sb_secret_unsafe" }));
 assert.throws(() => stagingWorkerConfig({ ...env, VITE_SUPABASE_PROJECT_ID: "wrong" }));
 assert.throws(() => stagingWorkerConfig({}));
