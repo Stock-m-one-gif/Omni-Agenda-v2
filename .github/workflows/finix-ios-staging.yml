@@ -1,0 +1,117 @@
+name: OmniAgenda iPhone staging IPA
+on:
+  push:
+    branches: [finix-ios-staging-test]
+    paths: ['.github/workflows/finix-ios-staging.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/finix-ios-staging-test'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Compile iOS staging app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/staging/Payload/OmniAgenda.app"
+          mkdir -p "$APP"
+          cat > "$RUNNER_TEMP/OmniAgenda.swift" <<'SWIFT'
+          import UIKit
+          import WebKit
+
+          @main
+          final class AppDelegate: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+              func application(_ application: UIApplication,
+                               didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let window = UIWindow(frame: UIScreen.main.bounds)
+                  window.rootViewController = PreviewController()
+                  window.makeKeyAndVisible()
+                  self.window = window
+                  return true
+              }
+          }
+
+          final class PreviewController: UIViewController, WKNavigationDelegate {
+              private let endpoint = URL(string: "https://omniagenda-staging.omniagenda.workers.dev/")!
+              private let browser = WKWebView()
+              private let retry = UIButton(type: .system)
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .systemBackground
+                  browser.navigationDelegate = self
+                  browser.allowsBackForwardNavigationGestures = true
+                  browser.translatesAutoresizingMaskIntoConstraints = false
+                  retry.translatesAutoresizingMaskIntoConstraints = false
+                  retry.setTitle("Connexion impossible. Réessayer", for: .normal)
+                  retry.addTarget(self, action: #selector(loadPreview), for: .touchUpInside)
+                  view.addSubview(browser)
+                  view.addSubview(retry)
+                  let area = view.safeAreaLayoutGuide
+                  NSLayoutConstraint.activate([
+                      browser.topAnchor.constraint(equalTo: area.topAnchor),
+                      browser.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+                      browser.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+                      browser.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+                      retry.centerXAnchor.constraint(equalTo: area.centerXAnchor),
+                      retry.centerYAnchor.constraint(equalTo: area.centerYAnchor)
+                  ])
+                  loadPreview()
+              }
+              @objc private func loadPreview() {
+                  retry.isHidden = true
+                  browser.load(URLRequest(url: endpoint))
+              }
+              func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+                  if (error as NSError).code != NSURLErrorCancelled { retry.isHidden = false }
+              }
+              func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+                  retry.isHidden = true
+              }
+              func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                           decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                  guard let url = navigationAction.request.url,
+                        url.scheme == "https", url.host == endpoint.host,
+                        url.port == nil || url.port == 443 else {
+                      decisionHandler(.cancel)
+                      return
+                  }
+                  decisionHandler(.allow)
+              }
+          }
+          SWIFT
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleDisplayName</key><string>OmniAgenda Test</string>
+            <key>CFBundleExecutable</key><string>OmniAgenda</string>
+            <key>CFBundleIdentifier</key><string>app.omniagenda.staging.preview</string>
+            <key>CFBundleName</key><string>OmniAgenda</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+            <key>MinimumOSVersion</key><string>15.0</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>UIDeviceFamily</key><array><integer>1</integer></array>
+            <key>UILaunchScreen</key><dict/>
+            <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+          </dict></plist>
+          PLIST
+          cd "$RUNNER_TEMP"
+          xcrun --sdk iphoneos swiftc -parse-as-library -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -O -framework UIKit -framework WebKit "$RUNNER_TEMP/OmniAgenda.swift" -o "$APP/OmniAgenda"
+          plutil -lint "$APP/Info.plist"
+          xcrun vtool -show-build "$APP/OmniAgenda"
+          (cd "$RUNNER_TEMP/staging" && zip -qr "$RUNNER_TEMP/OmniAgenda-Staging-unsigned.ipa" Payload)
+          unzip -t "$RUNNER_TEMP/OmniAgenda-Staging-unsigned.ipa"
+      - name: Keep unsigned IPA for personal signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniAgenda-Staging-iPhone
+          path: ${{ runner.temp }}/OmniAgenda-Staging-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
