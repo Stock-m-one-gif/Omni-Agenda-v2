@@ -35,13 +35,77 @@ jobs:
               }
           }
 
+          final class PaletteObserver: NSObject, WKScriptMessageHandler {
+              weak var owner: PreviewController?
+              init(owner: PreviewController) { self.owner = owner }
+              func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+                  guard message.frameInfo.isMainFrame,
+                        message.frameInfo.securityOrigin.`protocol` == "https",
+                        message.frameInfo.securityOrigin.host == "omniagenda-staging.omniagenda.workers.dev",
+                        let dark = message.body as? Bool else { return }
+                  owner?.applyPalette(dark: dark)
+              }
+          }
+
           final class PreviewController: UIViewController, WKNavigationDelegate {
               private let endpoint = URL(string: "https://omniagenda-staging.omniagenda.workers.dev/")!
-              private let browser = WKWebView()
+              private let upperEdge = UIView()
+              private let lowerEdge = UIView()
+              private var darkPalette = false
+              private lazy var browser: WKWebView = {
+                  let configuration = WKWebViewConfiguration()
+                  let script = """
+                  (() => {
+                    const root = document.documentElement;
+                    let previous;
+                    const report = () => {
+                      const dark = root.classList.contains('dark') ||
+                        root.dataset.theme === 'dark' ||
+                        document.body?.classList.contains('dark') === true;
+                      if (dark !== previous) {
+                        previous = dark;
+                        window.webkit.messageHandlers.omniPalette.postMessage(dark);
+                      }
+                    };
+                    const observer = new MutationObserver(report);
+                    observer.observe(root, {attributes: true, attributeFilter: ['class', 'data-theme']});
+                    if (document.body) {
+                      observer.observe(document.body, {attributes: true, attributeFilter: ['class', 'data-theme']});
+                    }
+                    report();
+                  })();
+                  """
+                  configuration.userContentController.addUserScript(WKUserScript(
+                      source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+                  configuration.userContentController.add(PaletteObserver(owner: self), name: "omniPalette")
+                  return WKWebView(frame: .zero, configuration: configuration)
+              }()
+
+              override var preferredStatusBarStyle: UIStatusBarStyle {
+                  darkPalette ? .lightContent : .darkContent
+              }
+
+              func applyPalette(dark: Bool) {
+                  darkPalette = dark
+                  let top = dark ? UIColor(red: 0.073, green: 0.065, blue: 0.10, alpha: 1)
+                      : UIColor(red: 0.982, green: 0.982, blue: 0.993, alpha: 1)
+                  let bottom = dark ? UIColor(red: 0.087, green: 0.075, blue: 0.12, alpha: 1)
+                      : UIColor(red: 0.968, green: 0.965, blue: 0.987, alpha: 1)
+                  view.backgroundColor = bottom
+                  upperEdge.backgroundColor = top
+                  lowerEdge.backgroundColor = bottom
+                  setNeedsStatusBarAppearanceUpdate()
+              }
               private let retry = UIButton(type: .system)
               override func viewDidLoad() {
                   super.viewDidLoad()
-                  view.backgroundColor = .systemBackground
+                  upperEdge.translatesAutoresizingMaskIntoConstraints = false
+                  lowerEdge.translatesAutoresizingMaskIntoConstraints = false
+                  upperEdge.isUserInteractionEnabled = false
+                  lowerEdge.isUserInteractionEnabled = false
+                  view.addSubview(upperEdge)
+                  view.addSubview(lowerEdge)
+                  applyPalette(dark: false)
                   browser.navigationDelegate = self
                   browser.allowsBackForwardNavigationGestures = true
                   browser.translatesAutoresizingMaskIntoConstraints = false
@@ -52,6 +116,14 @@ jobs:
                   view.addSubview(retry)
                   let area = view.safeAreaLayoutGuide
                   NSLayoutConstraint.activate([
+                      upperEdge.topAnchor.constraint(equalTo: view.topAnchor),
+                      upperEdge.bottomAnchor.constraint(equalTo: area.topAnchor),
+                      upperEdge.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                      upperEdge.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                      lowerEdge.topAnchor.constraint(equalTo: area.bottomAnchor),
+                      lowerEdge.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                      lowerEdge.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                      lowerEdge.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                       browser.topAnchor.constraint(equalTo: area.topAnchor),
                       browser.bottomAnchor.constraint(equalTo: area.bottomAnchor),
                       browser.leadingAnchor.constraint(equalTo: area.leadingAnchor),
@@ -93,7 +165,7 @@ jobs:
             <key>CFBundleName</key><string>OmniAgenda</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>0.1.0</string>
-            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleVersion</key><string>2</string>
             <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
             <key>MinimumOSVersion</key><string>15.0</string>
             <key>LSRequiresIPhoneOS</key><true/>
@@ -106,12 +178,12 @@ jobs:
           xcrun --sdk iphoneos swiftc -parse-as-library -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -O -framework UIKit -framework WebKit "$RUNNER_TEMP/OmniAgenda.swift" -o "$APP/OmniAgenda"
           plutil -lint "$APP/Info.plist"
           xcrun vtool -show-build "$APP/OmniAgenda"
-          (cd "$RUNNER_TEMP/staging" && zip -qr "$RUNNER_TEMP/OmniAgenda-Staging-unsigned.ipa" Payload)
-          unzip -t "$RUNNER_TEMP/OmniAgenda-Staging-unsigned.ipa"
+          (cd "$RUNNER_TEMP/staging" && zip -qr "$RUNNER_TEMP/OmniAgenda-Staging-v2-unsigned.ipa" Payload)
+          unzip -t "$RUNNER_TEMP/OmniAgenda-Staging-v2-unsigned.ipa"
       - name: Keep unsigned IPA for personal signing
         uses: actions/upload-artifact@v4
         with:
-          name: OmniAgenda-Staging-iPhone
-          path: ${{ runner.temp }}/OmniAgenda-Staging-unsigned.ipa
+          name: OmniAgenda-Staging-iPhone-v2
+          path: ${{ runner.temp }}/OmniAgenda-Staging-v2-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
